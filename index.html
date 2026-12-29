@@ -19,10 +19,11 @@
           <button class="phase-tab" id="tab-phase-5" data-phase="5" role="tab" aria-selected="false">PHASE 05</button>
           <button class="phase-tab" id="tab-phase-6" data-phase="6" role="tab" aria-selected="false">PHASE 06</button>
           <button class="phase-tab" id="tab-phase-7" data-phase="7" role="tab" aria-selected="false">PHASE 07</button>
-          <button class="phase-tab active" id="tab-phase-8" data-phase="8" role="tab" aria-selected="true">PHASE 08</button>
+          <button class="phase-tab" id="tab-phase-8" data-phase="8" role="tab" aria-selected="false">PHASE 08</button>
+          <button class="phase-tab active" id="tab-phase-9" data-phase="9" role="tab" aria-selected="true">PHASE 09</button>
         </div>
         <div>
-          <h1 id="header-title">FIRST BLOWOUT CHALLENGE</h1>
+          <h1 id="header-title">FOG ENVIRONMENT INTRODUCTION</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -99,13 +100,24 @@
         <!-- Training Objective / Phase 2..7 -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 8 // FIRST BLOWOUT CHALLENGE</span>
-            <span id="drill-progress">20.0s</span>
+            <span id="drill-title">PHASE 9 // FOG ENVIRONMENT</span>
+            <span id="drill-progress">VISIBILITY: 100%</span>
           </div>
           <p id="drill-text">
-            A plasma surge is pushing Tank A toward blowout! Equalize both tanks within safe limits (<code>65–150 kPa</code>) before time expires.
+            Drifting fog is rolling across the relay trench, gradually reducing the visibility of distant tank target indicators.
           </p>
-          <div class="blowout-box" id="blowout-box">
+          <div class="fog-box" id="fog-box">
+            <div class="eq-status-row">
+              <span>TRENCH VISIBILITY</span>
+              <strong id="fog-vis-pct">100%</strong>
+            </div>
+            <div class="gauge-bar-track">
+              <div class="gauge-bar-fill bar-cyan" id="bar-fog-vis" style="width: 100%"></div>
+            </div>
+            <div class="telemetry-status" id="fog-status-text">Fog drifting in — watch distant TGT markers fade.</div>
+            <button class="hud-btn new-sample-btn" id="btn-reset-fog">↻ CLEAR &amp; RE-DRIFT FOG</button>
+          </div>
+          <div class="blowout-box hidden" id="blowout-box">
             <div class="indep-row">
               <span>SURGE TIMER</span>
               <strong class="blowout-timer" id="blowout-timer">20.0 s</strong>

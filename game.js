@@ -29,6 +29,7 @@
   const tabPhase6 = document.getElementById('tab-phase-6');
   const tabPhase7 = document.getElementById('tab-phase-7');
   const tabPhase8 = document.getElementById('tab-phase-8');
+  const tabPhase9 = document.getElementById('tab-phase-9');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -52,6 +53,10 @@
   const blowoutHoldPct = document.getElementById('blowout-hold-pct');
   const barBlowoutHold = document.getElementById('bar-blowout-hold');
   const blowoutResultEl = document.getElementById('blowout-result');
+  const fogBox = document.getElementById('fog-box');
+  const fogVisPct = document.getElementById('fog-vis-pct');
+  const barFogVis = document.getElementById('bar-fog-vis');
+  const fogStatusText = document.getElementById('fog-status-text');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -83,11 +88,11 @@
 
   // Simulation state
   const state = {
-    phase: 8,
-    pA: 132,
-    pB: 88,
-    targetPA: 132,
-    targetPB: 88,
+    phase: 9,
+    pA: BASE_P,
+    pB: BASE_P,
+    targetPA: BASE_P,
+    targetPB: BASE_P,
     conduitLinked: true,
     crossFlowRate: 0,
     indepTargetA: 142,
@@ -98,6 +103,8 @@
     blowoutHold: 0,
     blowoutStatus: 'active',
     blowoutReason: '',
+    fogDensity: 0.08,
+    fogClouds: [],
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -134,6 +141,15 @@
       vy: -0.015 - Math.random() * 0.02,
       alpha: Math.random() * 0.25,
       radius: 8 + Math.random() * 18
+    });
+  }
+  for (let i = 0; i < 16; i++) {
+    state.fogClouds.push({
+      x: Math.random() * 1.4 - 0.2,
+      y: 0.15 + Math.random() * 0.72,
+      vx: 0.025 + Math.random() * 0.035,
+      radius: 130 + Math.random() * 160,
+      weight: 0.6 + Math.random() * 0.4
     });
   }
 
@@ -299,6 +315,35 @@
     }
   }
 
+  function resetFogEnvironment() {
+    state.fogDensity = 0.08;
+    state.indepTargetA = 136;
+    state.indepTargetB = 84;
+    state.targetPA = BASE_P;
+    state.targetPB = BASE_P;
+    updateFogUI();
+  }
+
+  function updateFogUI() {
+    if (!fogVisPct) return;
+    const visPct = Math.max(12, Math.round((1 - state.fogDensity) * 100));
+    fogVisPct.textContent = `${visPct}%`;
+    barFogVis.style.width = `${visPct}%`;
+    drillProgress.textContent = `VISIBILITY: ${visPct}%`;
+
+    barFogVis.classList.remove('bar-cyan', 'bar-amber', 'bar-red');
+    if (visPct > 55) {
+      barFogVis.classList.add('bar-cyan');
+      fogStatusText.textContent = 'Light mist — distant target markers visible.';
+    } else if (visPct > 30) {
+      barFogVis.classList.add('bar-amber');
+      fogStatusText.textContent = 'Thickening fog — distant TGT indicators fading...';
+    } else {
+      barFogVis.classList.add('bar-red');
+      fogStatusText.textContent = 'Dense trench fog — rely on U-tube & HUD readouts!';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -309,6 +354,7 @@
     tabPhase6.classList.toggle('active', phaseNum === 6);
     tabPhase7.classList.toggle('active', phaseNum === 7);
     tabPhase8.classList.toggle('active', phaseNum === 8);
+    tabPhase9.classList.toggle('active', phaseNum === 9);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -317,6 +363,7 @@
     tabPhase6.setAttribute('aria-selected', String(phaseNum === 6));
     tabPhase7.setAttribute('aria-selected', String(phaseNum === 7));
     tabPhase8.setAttribute('aria-selected', String(phaseNum === 8));
+    tabPhase9.setAttribute('aria-selected', String(phaseNum === 9));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -325,6 +372,7 @@
     indepBox.classList.toggle('hidden', phaseNum !== 6);
     limitsBox.classList.toggle('hidden', phaseNum !== 7);
     blowoutBox.classList.toggle('hidden', phaseNum !== 8);
+    fogBox.classList.toggle('hidden', phaseNum !== 9);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -384,12 +432,18 @@
         'Keep each tank within safe pressure limits (<code>65–150 kPa</code>). Warning indicators activate as pressure approaches dangerous levels.';
       state.targetPA = 156;
       state.targetPB = BASE_P;
-    } else {
+    } else if (phaseNum === 8) {
       headerTitle.textContent = 'FIRST BLOWOUT CHALLENGE';
       drillTitle.textContent = 'PHASE 8 // FIRST BLOWOUT CHALLENGE';
       drillText.innerHTML =
         'A plasma surge is pushing Tank A toward blowout! Equalize both tanks within safe limits (<code>65–150 kPa</code>) before time expires.';
       startBlowoutChallenge();
+    } else {
+      headerTitle.textContent = 'FOG ENVIRONMENT INTRODUCTION';
+      drillTitle.textContent = 'PHASE 9 // FOG ENVIRONMENT';
+      drillText.innerHTML =
+        'Drifting fog is rolling across the relay trench, gradually reducing the visibility of distant tank target indicators.';
+      resetFogEnvironment();
     }
   }
 
@@ -457,7 +511,9 @@
   tabPhase6.addEventListener('click', () => setPhase(6));
   tabPhase7.addEventListener('click', () => setPhase(7));
   tabPhase8.addEventListener('click', () => setPhase(8));
+  tabPhase9.addEventListener('click', () => setPhase(9));
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
+  document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -778,6 +834,13 @@
         }
       }
       updateBlowoutUI();
+    } else if (state.phase === 9) {
+      state.fogDensity = Math.min(0.86, state.fogDensity + 0.055 * dt);
+      for (const c of state.fogClouds) {
+        c.x += c.vx * dt;
+        if (c.x > 1.25) c.x = -0.25;
+      }
+      updateFogUI();
     }
   }
 
@@ -1000,14 +1063,16 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
-    // Phase 6: Independent target pressure marker on tank sight glass
-    if (state.phase === 6) {
+    // Phase 6 & Phase 9: Target pressure marker on tank sight glass (fades in Phase 9 fog)
+    if (state.phase === 6 || state.phase === 9) {
       const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
       const isLocked = Math.abs(pressure - targetVal) <= 1.5;
+      const fogAlpha = state.phase === 9 ? Math.max(0.06, 1 - state.fogDensity * 1.08) : 1;
 
       ctx.save();
+      ctx.globalAlpha = fogAlpha;
       ctx.strokeStyle = isLocked ? '#10b981' : '#fbbf24';
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 3]);
@@ -1015,12 +1080,12 @@
       ctx.moveTo(sgX - 8, targetY);
       ctx.lineTo(sgX + sgW + 8, targetY);
       ctx.stroke();
-      ctx.restore();
 
       ctx.fillStyle = isLocked ? '#34d399' : '#fde68a';
       ctx.font = 'bold 9.5px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
+      ctx.restore();
     }
 
     // Phase 7 & 8: Safe pressure limit lines and warning/danger indicators
@@ -1507,6 +1572,30 @@
     // Draw Linked Pressure Tanks
     drawPressureTank(tankAX, tankY, tankW, tankH, state.pA, 'TANK A', '#22d3ee', 'A');
     drawPressureTank(tankBX, tankY, tankW, tankH, state.pB, 'TANK B', '#f59e0b', 'B');
+
+    // Phase 9: Drifting fog across the substation relay trench
+    if (state.phase === 9) {
+      ctx.save();
+      // Ambient haze layer
+      ctx.fillStyle = `rgba(148, 175, 198, ${state.fogDensity * 0.28})`;
+      ctx.fillRect(0, 0, w, h);
+
+      // Drifting fog banks
+      for (const c of state.fogClouds) {
+        const fx = c.x * w;
+        const fy = c.y * h;
+        const alpha = state.fogDensity * 0.42 * c.weight;
+        const grad = ctx.createRadialGradient(fx, fy, c.radius * 0.1, fx, fy, c.radius);
+        grad.addColorStop(0, `rgba(165, 192, 214, ${alpha})`);
+        grad.addColorStop(0.55, `rgba(120, 148, 172, ${alpha * 0.55})`);
+        grad.addColorStop(1, 'rgba(120, 148, 172, 0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(fx, fy, c.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
 
   let lastTime = performance.now();
