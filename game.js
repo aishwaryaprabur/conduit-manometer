@@ -21,6 +21,7 @@
   const identifyBox = document.getElementById('identify-box');
   const identifyFeedback = document.getElementById('identify-feedback');
   const headerTitle = document.getElementById('header-title');
+  const headerSubtitle = document.querySelector('.subtitle');
   const tabPhase1 = document.getElementById('tab-phase-1');
   const tabPhase2 = document.getElementById('tab-phase-2');
   const tabPhase3 = document.getElementById('tab-phase-3');
@@ -38,6 +39,7 @@
   const tabPhase15 = document.getElementById('tab-phase-15');
   const tabPhase17 = document.getElementById('tab-phase-17');
   const tabPhase18 = document.getElementById('tab-phase-18');
+  const tabPhase19 = document.getElementById('tab-phase-19');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -104,6 +106,31 @@
   const barStabilizationHold = document.getElementById('bar-stabilization-hold');
   const stabilizationEventEl = document.getElementById('stabilization-event');
   const stabilizationResultEl = document.getElementById('stabilization-result');
+  const finalMissionBox = document.getElementById('final-mission-box');
+  const finalMissionTimerEl = document.getElementById('final-mission-timer');
+  const finalMissionStageEl = document.getElementById('final-mission-stage');
+  const finalMissionTargetStatusEl = document.getElementById('final-mission-target-status');
+  const finalMissionTargetEls = {
+    A: document.getElementById('fm-target-a'),
+    B: document.getElementById('fm-target-b'),
+    C: document.getElementById('fm-target-c'),
+    D: document.getElementById('fm-target-d')
+  };
+  const finalMissionBadges = {
+    A: document.getElementById('fm-badge-a'),
+    B: document.getElementById('fm-badge-b'),
+    C: document.getElementById('fm-badge-c'),
+    D: document.getElementById('fm-badge-d')
+  };
+  const finalMissionVisibilityEl = document.getElementById('final-mission-visibility');
+  const barFinalMissionVisibility = document.getElementById('bar-final-mission-visibility');
+  const finalMissionSurgeEl = document.getElementById('final-mission-surge');
+  const finalMissionLockEl = document.getElementById('final-mission-lock');
+  const finalMissionHoldLabelEl = document.getElementById('final-mission-hold-label');
+  const finalMissionHoldPctEl = document.getElementById('final-mission-hold-pct');
+  const barFinalMissionHold = document.getElementById('bar-final-mission-hold');
+  const finalMissionEventEl = document.getElementById('final-mission-event');
+  const finalMissionResultEl = document.getElementById('final-mission-result');
   const finalRelayBox = document.getElementById('final-relay-box');
   const relayDiffReadouts = {
     ab: document.getElementById('relay-dp-ab'),
@@ -203,6 +230,20 @@
     stabilizationEventTimer: 1.8,
     stabilizationEventTank: 'A',
     stabilizationEventText: 'Rapid pressure transients active — monitor all four tank limits.',
+    finalMissionTime: 80,
+    finalMissionStage: 0,
+    finalMissionHold: 0,
+    finalMissionStatus: 'active',
+    finalMissionReason: '',
+    finalMissionTargets: [
+      [98, 98, 130, 95],
+      [120, 90, 120, 95],
+      [120, 90, 120, 90]
+    ],
+    finalMissionSurgePhase: 'nominal',
+    finalMissionSurgeTimer: 3,
+    finalMissionLockedTank: 'A',
+    finalMissionEventText: 'Fog building — surge warning sequence initializing.',
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -258,7 +299,8 @@
   }
 
   function isTankLocked(tank) {
-    return state.phase === 14 && state.surgePhase === 'surge' && state.lockedTank === tank;
+    return (state.phase === 14 && state.surgePhase === 'surge' && state.lockedTank === tank) ||
+      (state.phase === 19 && state.finalMissionSurgePhase === 'surge' && state.finalMissionLockedTank === tank);
   }
 
   function adjustPressure(tank, delta) {
@@ -796,6 +838,145 @@
     }
   }
 
+  const FINAL_MISSION_STAGE_LABELS = [
+    '1 / 3 — EQUALIZE A ↔ B',
+    '2 / 3 — EQUALIZE A ↔ C',
+    '3 / 3 — SECURE FULL RELAY'
+  ];
+  const FINAL_MISSION_STAGE_HOLDS = [1.2, 1.2, 1.6];
+  const FINAL_MISSION_TANKS = ['A', 'B', 'C', 'D'];
+
+  function startFinalMission() {
+    state.pA = 116;
+    state.pB = 78;
+    state.pC = 136;
+    state.pD = 82;
+    state.targetPA = state.pA;
+    state.targetPB = state.pB;
+    state.targetPC = state.pC;
+    state.targetPD = state.pD;
+    state.finalMissionTime = 80;
+    state.finalMissionStage = 0;
+    state.finalMissionHold = 0;
+    state.finalMissionStatus = 'active';
+    state.finalMissionReason = '';
+    state.fogDensity = 0.08;
+    state.finalMissionSurgePhase = 'nominal';
+    state.finalMissionSurgeTimer = 2.8;
+    state.finalMissionLockedTank = 'A';
+    state.finalMissionEventText = 'Fog building — surge warning sequence initializing.';
+    updateMultiTankUI();
+    updateFinalMissionUI(4);
+    updateHUDLockouts();
+    updateHUD();
+    render();
+  }
+
+  function updateFinalMissionSurge(dt) {
+    state.finalMissionSurgeTimer -= dt;
+    if (state.finalMissionSurgeTimer <= 0) {
+      if (state.finalMissionSurgePhase === 'nominal') {
+        state.finalMissionSurgePhase = 'warning';
+        state.finalMissionSurgeTimer = 1.5 + Math.random() * 0.7;
+        state.finalMissionEventText = `⚠ SURGE WARNING — TANK ${state.finalMissionLockedTank} MAY LOCK NEXT.`;
+      } else if (state.finalMissionSurgePhase === 'warning') {
+        state.finalMissionSurgePhase = 'surge';
+        state.finalMissionSurgeTimer = 1.8;
+        const direction = Math.random() < 0.5 ? -1 : 1;
+        const targetKey = `targetP${state.finalMissionLockedTank}`;
+        state[targetKey] = clamp(state[targetKey] + direction * 7, MIN_P, MAX_P);
+        state.finalMissionEventText = `⚡ VOLTAGE SURGE — TANK ${state.finalMissionLockedTank} LOCKED; PRESSURE KICK ${direction > 0 ? 'UP' : 'DOWN'}!`;
+      } else {
+        state.finalMissionSurgePhase = 'nominal';
+        state.finalMissionSurgeTimer = 2.4 + Math.random() * 1.2;
+        const tankIndex = FINAL_MISSION_TANKS.indexOf(state.finalMissionLockedTank);
+        state.finalMissionLockedTank = FINAL_MISSION_TANKS[(tankIndex + 1) % FINAL_MISSION_TANKS.length];
+        state.finalMissionEventText = 'Surge dissipated — all tank valves available.';
+      }
+    }
+
+    if (state.finalMissionSurgePhase === 'surge') {
+      const direction = Math.sin(state.time * 2.5) >= 0 ? 1 : -1;
+      const targetKey = `targetP${state.finalMissionLockedTank}`;
+      state[targetKey] = clamp(state[targetKey] + direction * 1.8 * dt, MIN_P, MAX_P);
+    }
+    updateHUDLockouts();
+  }
+
+  function updateFinalMissionUI(safeCount) {
+    if (!finalMissionTimerEl) return;
+    finalMissionTimerEl.textContent = `${state.finalMissionTime.toFixed(1)} s`;
+    finalMissionTimerEl.classList.remove('warn', 'danger');
+    if (state.finalMissionTime <= 8) finalMissionTimerEl.classList.add('danger');
+    else if (state.finalMissionTime <= 18) finalMissionTimerEl.classList.add('warn');
+
+    const stage = Math.min(state.finalMissionStage, state.finalMissionTargets.length - 1);
+    const targets = state.finalMissionTargets[stage];
+    const pressures = { A: state.pA, B: state.pB, C: state.pC, D: state.pD };
+    let targetCount = 0;
+    FINAL_MISSION_TANKS.forEach((tank, index) => {
+      const matched = Math.abs(pressures[tank] - targets[index]) <= 2.5;
+      if (matched) targetCount += 1;
+      finalMissionTargetEls[tank].textContent = `${targets[index].toFixed(0)} kPa`;
+      finalMissionBadges[tank].textContent = matched ? '✓ LOCKED' : 'ADJUST';
+      finalMissionBadges[tank].classList.toggle('locked', matched);
+    });
+    finalMissionStageEl.textContent = state.finalMissionStatus === 'win'
+      ? 'COMPLETE — ALL LOOPS SECURED'
+      : FINAL_MISSION_STAGE_LABELS[stage];
+    const requiredTanks = state.finalMissionStage === 0 ? ['A', 'B'] : FINAL_MISSION_TANKS;
+    const requiredCount = requiredTanks.filter((tank) =>
+      Math.abs(pressures[tank] - targets[FINAL_MISSION_TANKS.indexOf(tank)]) <= 2.5
+    ).length;
+    finalMissionTargetStatusEl.textContent = state.finalMissionStage === 0
+      ? `${requiredCount} / 2 PAIR LOCKED`
+      : `${targetCount} / 4 LOCKED`;
+    finalMissionTargetStatusEl.classList.remove('nominal', 'warning', 'surge');
+    finalMissionTargetStatusEl.classList.add(requiredCount === requiredTanks.length ? 'nominal' : 'warning');
+
+    const visibility = Math.max(8, Math.round((1 - state.fogDensity) * 100));
+    finalMissionVisibilityEl.textContent = `${visibility}%`;
+    barFinalMissionVisibility.style.width = `${visibility}%`;
+    barFinalMissionVisibility.classList.remove('bar-cyan', 'bar-amber', 'bar-red');
+    barFinalMissionVisibility.classList.add(visibility > 45 ? 'bar-cyan' : visibility > 24 ? 'bar-amber' : 'bar-red');
+
+    finalMissionSurgeEl.classList.remove('nominal', 'warning', 'surge');
+    finalMissionSurgeEl.classList.add(state.finalMissionSurgePhase);
+    finalMissionSurgeEl.textContent = state.finalMissionSurgePhase === 'nominal'
+      ? `● NOMINAL (${state.finalMissionSurgeTimer.toFixed(1)}s)`
+      : state.finalMissionSurgePhase === 'warning'
+        ? `⚠ WARNING (${state.finalMissionSurgeTimer.toFixed(1)}s)`
+        : `⚡ SURGE (${state.finalMissionSurgeTimer.toFixed(1)}s)`;
+    finalMissionLockEl.textContent = state.finalMissionSurgePhase === 'surge'
+      ? `🔒 TANK ${state.finalMissionLockedTank} LOCKED`
+      : 'ALL TANKS AVAILABLE';
+
+    const holdRequired = FINAL_MISSION_STAGE_HOLDS[stage];
+    const holdPercent = state.finalMissionStatus === 'win'
+      ? 100
+      : Math.min(100, Math.round((state.finalMissionHold / holdRequired) * 100));
+    finalMissionHoldPctEl.textContent = `${holdPercent}%`;
+    barFinalMissionHold.style.width = `${holdPercent}%`;
+    finalMissionHoldLabelEl.textContent = state.finalMissionStatus === 'win'
+      ? '✓ ALL RELAY STAGES CONFIRMED'
+      : `HOLD STAGE TARGETS (${holdRequired.toFixed(1)}s)`;
+    finalMissionEventEl.textContent = state.finalMissionEventText;
+
+    finalMissionResultEl.classList.remove('win', 'lose');
+    if (state.finalMissionStatus === 'win') {
+      finalMissionResultEl.classList.add('win');
+      finalMissionResultEl.textContent = '✓ FINAL RELAY ONLINE — COMPLETE SYSTEM STABILIZED!';
+      drillProgress.textContent = 'MISSION COMPLETE';
+    } else if (state.finalMissionStatus === 'lose') {
+      finalMissionResultEl.classList.add('lose');
+      finalMissionResultEl.textContent = `✕ MISSION FAILED — ${state.finalMissionReason}`;
+      drillProgress.textContent = 'MISSION FAILED';
+    } else {
+      finalMissionResultEl.textContent = `ACTIVE — ${safeCount} / 4 TANKS IN SAFE RANGE.`;
+      drillProgress.textContent = `${state.finalMissionTime.toFixed(1)}s // STAGE ${stage + 1}/3`;
+    }
+  }
+
   const FINAL_RELAY_TARGETS = [18, -22, 16];
 
   function startFinalRelay() {
@@ -848,7 +1029,8 @@
 
   function setPhase(phaseNum) {
     state.phase = phaseNum;
-    document.body.classList.toggle('phase-final', phaseNum === 17 || phaseNum === 18);
+    document.body.classList.toggle('phase-final', phaseNum >= 17);
+    headerSubtitle.textContent = 'SECTOR 4 // SUBSTATION RELAY TRENCH';
     tabPhase1.classList.toggle('active', phaseNum === 1);
     tabPhase2.classList.toggle('active', phaseNum === 2);
     tabPhase3.classList.toggle('active', phaseNum === 3);
@@ -866,6 +1048,7 @@
     tabPhase15.classList.toggle('active', phaseNum === 15);
     tabPhase17.classList.toggle('active', phaseNum === 17);
     tabPhase18.classList.toggle('active', phaseNum === 18);
+    tabPhase19.classList.toggle('active', phaseNum === 19);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -883,6 +1066,7 @@
     tabPhase15.setAttribute('aria-selected', String(phaseNum === 15));
     tabPhase17.setAttribute('aria-selected', String(phaseNum === 17));
     tabPhase18.setAttribute('aria-selected', String(phaseNum === 18));
+    tabPhase19.setAttribute('aria-selected', String(phaseNum === 19));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -897,9 +1081,10 @@
     missionBox.classList.toggle('hidden', phaseNum !== 12);
     surgeBox.classList.toggle('hidden', phaseNum !== 13);
     surgeTimingBox.classList.toggle('hidden', phaseNum !== 14);
-    multitankBox.classList.toggle('hidden', phaseNum !== 15 && phaseNum !== 18);
+    multitankBox.classList.toggle('hidden', phaseNum !== 15 && phaseNum !== 18 && phaseNum !== 19);
     stabilizationBox.classList.toggle('hidden', phaseNum !== 18);
-    document.getElementById('btn-reset-multi').classList.toggle('hidden', phaseNum === 18);
+    finalMissionBox.classList.toggle('hidden', phaseNum !== 19);
+    document.getElementById('btn-reset-multi').classList.toggle('hidden', phaseNum === 18 || phaseNum === 19);
     finalRelayBox.classList.toggle('hidden', phaseNum !== 17);
 
     if (phaseNum === 1) {
@@ -1010,18 +1195,29 @@
         'Manage all 4 linked tanks (<code>C↔A</code> and <code>B↔D</code>), each with its own safe pressure range. Keep the entire system safe!';
       startMultiTankPhase();
     } else if (phaseNum === 17) {
-      headerTitle.textContent = 'FINAL SUBSTATION RELAY';
+      headerTitle.textContent = 'FINAL SUBSTATION';
+      headerSubtitle.textContent = 'SECTOR 4 // RELAY';
       drillTitle.textContent = 'PHASE 17 // ADVANCED RELAY CASCADE';
       drillText.innerHTML =
         'The final relay links four pressure tanks through three U-tube manometers. Tune the adjacent pressure differences to the specified signed values and hold all loops stable.';
       startFinalRelay();
     } else if (phaseNum === 18) {
-      headerTitle.textContent = 'CRITICAL PRESSURE STABILIZATION';
+      headerTitle.textContent = 'PRESSURE STABILITY';
+      headerSubtitle.textContent = 'SECTOR 4 // CRITICAL';
       drillTitle.textContent = 'PHASE 18 // CRITICAL STABILIZATION';
       drillText.innerHTML =
         'Rapid surges are striking the linked four-tank manifold. Keep every tank inside its own safe band and hold the complete system stable before the 30-second clock expires.';
       startStabilizationChallenge();
+    } else if (phaseNum === 19) {
+      headerTitle.textContent = 'FINAL RELAY';
+      headerSubtitle.textContent = 'SECTOR 4 // TIMED MISSION';
+      drillTitle.textContent = 'PHASE 19 // FINAL RELAY MISSION';
+      drillText.innerHTML =
+        'Complete three pressure-equalization stages across the four-tank relay. Rising fog obscures canvas targets while voltage surges lock one tank valve at a time. Keep every reading in range and finish before the 80-second timer expires.';
+      startFinalMission();
     }
+    document.querySelector('.phase-switcher .phase-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    updateHUDLockouts();
   }
 
   function setInputStatus(msg) {
@@ -1097,9 +1293,11 @@
   tabPhase15.addEventListener('click', () => setPhase(15));
   tabPhase17.addEventListener('click', () => setPhase(17));
   tabPhase18.addEventListener('click', () => setPhase(18));
+  tabPhase19.addEventListener('click', () => setPhase(19));
   document.getElementById('btn-reset-multi').addEventListener('click', startMultiTankPhase);
   document.getElementById('btn-restart-relay').addEventListener('click', startFinalRelay);
   document.getElementById('btn-restart-stabilization').addEventListener('click', startStabilizationChallenge);
+  document.getElementById('btn-restart-final-mission').addEventListener('click', startFinalMission);
   document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
@@ -1429,6 +1627,64 @@
         }
       }
       updateStabilizationUI(updateMultiTankUI());
+    } else if (state.phase === 19) {
+      if (state.finalMissionStatus === 'active') {
+        state.finalMissionTime = Math.max(0, state.finalMissionTime - dt);
+        state.fogDensity = Math.min(0.86, state.fogDensity + 0.0105 * dt);
+        for (const cloud of state.fogClouds) {
+          cloud.x += cloud.vx * dt * 3.2;
+          if (cloud.x > 1.25) cloud.x = -0.25;
+        }
+
+        updateFinalMissionSurge(dt);
+        const safeCount = updateMultiTankUI();
+        const pressures = { A: state.pA, B: state.pB, C: state.pC, D: state.pD };
+        const criticalTank = FINAL_MISSION_TANKS.find((tank) =>
+          pressures[tank] < WARN_MIN || pressures[tank] > WARN_MAX
+        );
+
+        if (criticalTank) {
+          state.finalMissionStatus = 'lose';
+          state.finalMissionReason = `TANK ${criticalTank} PRESSURE CRITICAL`;
+        } else if (state.finalMissionTime <= 0) {
+          state.finalMissionStatus = 'lose';
+          state.finalMissionReason = 'TIME EXPIRED';
+        } else {
+          const targets = state.finalMissionTargets[state.finalMissionStage];
+          const allTargetsMatched = FINAL_MISSION_TANKS.every((tank, index) =>
+            Math.abs(pressures[tank] - targets[index]) <= 2.5
+          );
+          const stageMatched = state.finalMissionStage === 0
+            ? Math.abs(pressures.A - 98) <= 2.5 && Math.abs(pressures.B - 98) <= 2.5
+            : allTargetsMatched;
+
+          if (safeCount === 4 && stageMatched) {
+            state.finalMissionHold += dt;
+            if (state.finalMissionHold >= FINAL_MISSION_STAGE_HOLDS[state.finalMissionStage]) {
+              if (state.finalMissionStage < 2) {
+                state.finalMissionStage += 1;
+                state.finalMissionHold = 0;
+                state.finalMissionEventText = `STAGE ${state.finalMissionStage} COMPLETE — NEXT TARGET SET LOADED.`;
+              } else {
+                state.finalMissionStatus = 'win';
+                state.finalMissionEventText = 'Fog and voltage surges contained — final relay secured.';
+              }
+            }
+          } else {
+            state.finalMissionHold = 0;
+            if (safeCount < 4) {
+              state.finalMissionEventText = `⚠ ${safeCount} / 4 TANKS IN SAFE RANGE — CORRECT THE OUT-OF-BAND READING.`;
+            } else if (state.finalMissionEventText.startsWith('⚠ ') && state.finalMissionEventText.includes('TANKS IN SAFE RANGE')) {
+              state.finalMissionEventText = 'All four pressure readings are back inside their safe bands.';
+            }
+          }
+        }
+      }
+      if (state.finalMissionStatus !== 'active') {
+        state.finalMissionSurgePhase = 'nominal';
+        updateHUDLockouts();
+      }
+      updateFinalMissionUI(updateMultiTankUI());
     }
 
     const dp = state.pA - state.pB;
@@ -1661,29 +1917,16 @@
   }
 
   function updateHUDLockouts() {
-    const lockA = isTankLocked('A');
-    const lockB = isTankLocked('B');
-    if (hudValveButtons['A+']) {
-      hudValveButtons['A+'].classList.toggle('locked-out', lockA);
-      hudValveButtons['A+'].disabled = lockA;
-    }
-    if (hudValveButtons['A-']) {
-      hudValveButtons['A-'].classList.toggle('locked-out', lockA);
-      hudValveButtons['A-'].disabled = lockA;
-    }
-    if (hudValveButtons['B+']) {
-      hudValveButtons['B+'].classList.toggle('locked-out', lockB);
-      hudValveButtons['B+'].disabled = lockB;
-    }
-    if (hudValveButtons['B-']) {
-      hudValveButtons['B-'].classList.toggle('locked-out', lockB);
-      hudValveButtons['B-'].disabled = lockB;
-    }
+    document.querySelectorAll('.ctrl-btn[data-tank]').forEach((button) => {
+      const locked = isTankLocked(button.dataset.tank);
+      button.classList.toggle('locked-out', locked);
+      button.disabled = locked;
+    });
   }
 
   function updateHUD() {
     const dp = state.pA - state.pB;
-    const stabilizationSafeCount = state.phase === 18
+    const stabilizationSafeCount = state.phase === 18 || state.phase === 19
       ? Object.entries(MULTI_RANGES).filter(([id, [minRange, maxRange]]) => {
           const pressure = { A: state.pA, B: state.pB, C: state.pC, D: state.pD }[id];
           return pressure >= minRange && pressure <= maxRange;
@@ -1696,7 +1939,7 @@
           Math.abs(state.pC - state.pD - FINAL_RELAY_TARGETS[2])
         )
       : Math.abs(dp);
-    const stability = state.phase === 18
+    const stability = state.phase === 18 || state.phase === 19
       ? stabilizationSafeCount * 25
       : clamp(Math.round(100 - Math.max(0, stabilityDp - 10) * 1.8), 10, 100);
     const stableThreshold = state.phase === 17 ? 10 : 25;
@@ -1714,14 +1957,14 @@
     statusPill.classList.remove('caution', 'critical');
     barStability.classList.remove('bar-green', 'bar-amber', 'bar-red');
 
-    if (state.phase === 18 && stabilizationSafeCount === 4) {
+    if ((state.phase === 18 || state.phase === 19) && stabilizationSafeCount === 4) {
       statusText.textContent = 'STABLE';
       barStability.classList.add('bar-green');
-    } else if (state.phase === 18 && stabilizationSafeCount >= 2) {
+    } else if ((state.phase === 18 || state.phase === 19) && stabilizationSafeCount >= 2) {
       statusText.textContent = 'CAUTION';
       statusPill.classList.add('caution');
       barStability.classList.add('bar-amber');
-    } else if (state.phase === 18) {
+    } else if (state.phase === 18 || state.phase === 19) {
       statusText.textContent = 'CRITICAL';
       statusPill.classList.add('critical');
       barStability.classList.add('bar-red');
@@ -2013,14 +2256,18 @@
       state.phase === 10 ||
       state.phase === 11 ||
       state.phase === 12 ||
-      state.phase === 14
+      state.phase === 14 ||
+      state.phase === 19
     ) {
-      const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
+      const missionTargets = state.finalMissionTargets[Math.min(state.finalMissionStage, 2)];
+      const targetVal = state.phase === 19
+        ? missionTargets[['A', 'B', 'C', 'D'].indexOf(tankId)]
+        : tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
-      const isLocked = Math.abs(pressure - targetVal) <= (state.phase >= 10 ? 2.0 : 1.5);
+      const isLocked = Math.abs(pressure - targetVal) <= (state.phase === 19 ? 2.5 : state.phase >= 10 ? 2.0 : 1.5);
       const fogAlpha =
-        state.phase === 9 || state.phase === 11 || state.phase === 12
+        state.phase === 9 || state.phase === 11 || state.phase === 12 || state.phase === 19
           ? Math.max(0.08, 1 - state.fogDensity * 1.02)
           : 1;
       const guide = state.phase === 10 || state.phase === 11 ? getTrackingGuide(pressure, targetVal) : null;
@@ -2529,7 +2776,7 @@
 
     drawTrenchEnvironment(w, h);
 
-    if (state.phase === 17 || state.phase === 18) {
+    if (state.phase === 17 || state.phase === 18 || state.phase === 19) {
       drawFinalRelayEnvironment(w, h);
       return;
     }
@@ -2656,6 +2903,26 @@
       state.pC - state.pD
     ];
 
+    if (state.phase === 19) {
+      ctx.save();
+      ctx.fillStyle = `rgba(148, 175, 198, ${state.fogDensity * 0.24})`;
+      ctx.fillRect(0, 0, w, h);
+      for (const cloud of state.fogClouds) {
+        const fx = cloud.x * w;
+        const fy = cloud.y * h;
+        const alpha = state.fogDensity * 0.4 * cloud.weight;
+        const fog = ctx.createRadialGradient(fx, fy, cloud.radius * 0.1, fx, fy, cloud.radius);
+        fog.addColorStop(0, `rgba(165, 192, 214, ${alpha})`);
+        fog.addColorStop(0.55, `rgba(120, 148, 172, ${alpha * 0.55})`);
+        fog.addColorStop(1, 'rgba(120, 148, 172, 0)');
+        ctx.fillStyle = fog;
+        ctx.beginPath();
+        ctx.arc(fx, fy, cloud.radius, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
     ctx.fillStyle = 'rgba(8, 15, 23, 0.85)';
     ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
     ctx.lineWidth = 1.5;
@@ -2708,22 +2975,28 @@
       );
     }
 
-    if (state.phase === 18) {
-      const flash = 0.45 + 0.55 * Math.abs(Math.sin(state.time * 16));
+    if (state.phase === 18 || state.phase === 19) {
+      const isSurge = state.phase === 19 && state.finalMissionSurgePhase === 'surge';
+      const isWarning = state.phase === 19 && state.finalMissionSurgePhase === 'warning';
+      const flash = isSurge ? 1 : isWarning ? 0.4 + 0.6 * Math.abs(Math.sin(state.time * 12)) : 0.45 + 0.55 * Math.abs(Math.sin(state.time * 16));
       for (let index = 0; index < 3; index++) {
         const x = (centers[index] + centers[index + 1]) / 2;
         ctx.save();
         ctx.globalAlpha = flash;
-        ctx.fillStyle = '#ef4444';
-        ctx.shadowColor = '#ef4444';
+        ctx.fillStyle = isSurge || state.phase === 18 ? '#ef4444' : isWarning ? '#f59e0b' : '#22d3ee';
+        ctx.shadowColor = ctx.fillStyle;
         ctx.shadowBlur = 14;
         ctx.beginPath();
         ctx.arc(x, manifoldY, 5, 0, Math.PI * 2);
         ctx.fill();
         ctx.restore();
       }
-      if (state.stabilizationStatus === 'active' && Math.sin(state.time * 17) > 0.96) {
+      if (state.phase === 18 && state.stabilizationStatus === 'active' && Math.sin(state.time * 17) > 0.96) {
         drawElectricArc(centers[0], manifoldY - 5, centers[3], manifoldY + 5, '#fca5a5', 18);
+      }
+      if (isSurge) {
+        const lockedIndex = FINAL_MISSION_TANKS.indexOf(state.finalMissionLockedTank);
+        drawElectricArc(centers[lockedIndex], tankY - 8, centers[lockedIndex], manifoldY + 4, '#fca5a5', 16);
       }
     }
   }
