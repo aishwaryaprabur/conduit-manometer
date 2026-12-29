@@ -35,6 +35,7 @@
   const tabPhase12 = document.getElementById('tab-phase-12');
   const tabPhase13 = document.getElementById('tab-phase-13');
   const tabPhase14 = document.getElementById('tab-phase-14');
+  const tabPhase15 = document.getElementById('tab-phase-15');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -93,6 +94,15 @@
   const timingTgtA = document.getElementById('timing-tgt-a');
   const timingTgtB = document.getElementById('timing-tgt-b');
   const timingMatchBadge = document.getElementById('timing-match-badge');
+  const multitankBox = document.getElementById('multitank-box');
+  const readoutPc = document.getElementById('readout-pc');
+  const readoutPd = document.getElementById('readout-pd');
+  const mtBadges = {
+    A: document.getElementById('mt-badge-a'),
+    B: document.getElementById('mt-badge-b'),
+    C: document.getElementById('mt-badge-c'),
+    D: document.getElementById('mt-badge-d')
+  };
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -124,11 +134,15 @@
 
   // Simulation state
   const state = {
-    phase: 14,
-    pA: BASE_P,
-    pB: BASE_P,
-    targetPA: BASE_P,
-    targetPB: BASE_P,
+    phase: 15,
+    pA: 110,
+    pB: 85,
+    pC: 130,
+    pD: 95,
+    targetPA: 110,
+    targetPB: 85,
+    targetPC: 130,
+    targetPD: 95,
     conduitLinked: true,
     crossFlowRate: 0,
     indepTargetA: 125,
@@ -171,6 +185,8 @@
     pressedKeys: new Set(),
     valveAngleA: 0,
     valveAngleB: 0,
+    valveAngleC: 0,
+    valveAngleD: 0,
     plasmaParticles: [],
     steamParticles: []
   };
@@ -218,6 +234,10 @@
       state.targetPA = clamp(state.targetPA + delta, MIN_P, MAX_P);
     } else if (tank === 'B') {
       state.targetPB = clamp(state.targetPB + delta, MIN_P, MAX_P);
+    } else if (tank === 'C') {
+      state.targetPC = clamp(state.targetPC + delta, MIN_P, MAX_P);
+    } else if (tank === 'D') {
+      state.targetPD = clamp(state.targetPD + delta, MIN_P, MAX_P);
     }
   }
 
@@ -639,6 +659,52 @@
     }
   }
 
+  const MULTI_RANGES = {
+    A: [95, 125],
+    B: [70, 100],
+    C: [115, 145],
+    D: [80, 110]
+  };
+
+  function startMultiTankPhase() {
+    state.pA = 110;
+    state.pB = 85;
+    state.pC = 136;
+    state.pD = 76;
+    state.targetPA = 110;
+    state.targetPB = 85;
+    state.targetPC = 136;
+    state.targetPD = 76;
+    updateMultiTankUI();
+  }
+
+  function updateMultiTankUI() {
+    if (!readoutPc) return;
+    readoutPc.textContent = state.pC.toFixed(1);
+    readoutPd.textContent = state.pD.toFixed(1);
+
+    const pressures = { A: state.pA, B: state.pB, C: state.pC, D: state.pD };
+    let safeCount = 0;
+    for (const id of ['A', 'B', 'C', 'D']) {
+      const [minR, maxR] = MULTI_RANGES[id];
+      const p = pressures[id];
+      const badge = mtBadges[id];
+      if (!badge) continue;
+      if (p < minR) {
+        badge.textContent = '⚠ LOW';
+        badge.className = 'limit-badge warn';
+      } else if (p > maxR) {
+        badge.textContent = '⚠ HIGH';
+        badge.className = 'limit-badge danger';
+      } else {
+        badge.textContent = '✓ SAFE';
+        badge.className = 'limit-badge safe';
+        safeCount += 1;
+      }
+    }
+    drillProgress.textContent = `${safeCount} / 4 SAFE`;
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -655,6 +721,7 @@
     tabPhase12.classList.toggle('active', phaseNum === 12);
     tabPhase13.classList.toggle('active', phaseNum === 13);
     tabPhase14.classList.toggle('active', phaseNum === 14);
+    tabPhase15.classList.toggle('active', phaseNum === 15);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -669,6 +736,7 @@
     tabPhase12.setAttribute('aria-selected', String(phaseNum === 12));
     tabPhase13.setAttribute('aria-selected', String(phaseNum === 13));
     tabPhase14.setAttribute('aria-selected', String(phaseNum === 14));
+    tabPhase15.setAttribute('aria-selected', String(phaseNum === 15));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -683,6 +751,7 @@
     missionBox.classList.toggle('hidden', phaseNum !== 12);
     surgeBox.classList.toggle('hidden', phaseNum !== 13);
     surgeTimingBox.classList.toggle('hidden', phaseNum !== 14);
+    multitankBox.classList.toggle('hidden', phaseNum !== 15);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -778,13 +847,19 @@
       drillText.innerHTML =
         'Watch the <strong>Warning Lights</strong> along the plasma conduits! Flashing amber/red beacons alert you before an arcing voltage surge strikes.';
       startSurgeIntro();
-    } else {
+    } else if (phaseNum === 14) {
       headerTitle.textContent = 'SURGE TIMING MECHANIC';
       drillTitle.textContent = 'PHASE 14 // SURGE TIMING';
       drillProgress.textContent = `CLEARED: ${state.timingClearedCount}`;
       drillText.innerHTML =
         'During a voltage surge, one tank\'s valves are temporarily <strong>LOCKED</strong>! Time your adjustments between surges to hit both targets.';
       startSurgeTimingChallenge();
+    } else {
+      headerTitle.textContent = 'MULTIPLE TANK MANAGEMENT';
+      drillTitle.textContent = 'PHASE 15 // MULTIPLE TANKS';
+      drillText.innerHTML =
+        'Manage all 4 linked tanks (<code>C↔A</code> and <code>B↔D</code>), each with its own safe pressure range. Keep the entire system safe!';
+      startMultiTankPhase();
     }
   }
 
@@ -858,6 +933,8 @@
   tabPhase12.addEventListener('click', () => setPhase(12));
   tabPhase13.addEventListener('click', () => setPhase(13));
   tabPhase14.addEventListener('click', () => setPhase(14));
+  tabPhase15.addEventListener('click', () => setPhase(15));
+  document.getElementById('btn-reset-multi').addEventListener('click', startMultiTankPhase);
   document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
