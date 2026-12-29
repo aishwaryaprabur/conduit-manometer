@@ -612,6 +612,56 @@ html, body {
   margin-top: 2px;
 }
 
+.blowout-box {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.blowout-box.hidden {
+  display: none;
+}
+
+.blowout-timer {
+  font-size: 13px;
+  color: var(--cyan);
+}
+
+.blowout-timer.warn {
+  color: var(--amber);
+}
+
+.blowout-timer.danger {
+  color: var(--red);
+}
+
+.blowout-result {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  padding: 6px 8px;
+  border-radius: 4px;
+  text-align: center;
+  background: rgba(34, 211, 238, 0.1);
+  border: 1px solid rgba(34, 211, 238, 0.35);
+  color: var(--cyan);
+}
+
+.blowout-result.win {
+  background: rgba(16, 185, 129, 0.18);
+  border-color: rgba(16, 185, 129, 0.65);
+  color: #34d399;
+}
+
+.blowout-result.lose {
+  background: rgba(239, 68, 68, 0.2);
+  border-color: rgba(239, 68, 68, 0.75);
+  color: #fca5a5;
+}
+
 /* Instructions Panel */
 .instructions-panel {
   top: 14px;

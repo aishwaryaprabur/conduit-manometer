@@ -18,10 +18,11 @@
           <button class="phase-tab" id="tab-phase-4" data-phase="4" role="tab" aria-selected="false">PHASE 04</button>
           <button class="phase-tab" id="tab-phase-5" data-phase="5" role="tab" aria-selected="false">PHASE 05</button>
           <button class="phase-tab" id="tab-phase-6" data-phase="6" role="tab" aria-selected="false">PHASE 06</button>
-          <button class="phase-tab active" id="tab-phase-7" data-phase="7" role="tab" aria-selected="true">PHASE 07</button>
+          <button class="phase-tab" id="tab-phase-7" data-phase="7" role="tab" aria-selected="false">PHASE 07</button>
+          <button class="phase-tab active" id="tab-phase-8" data-phase="8" role="tab" aria-selected="true">PHASE 08</button>
         </div>
         <div>
-          <h1 id="header-title">PRESSURE LIMIT DETECTION</h1>
+          <h1 id="header-title">FIRST BLOWOUT CHALLENGE</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -98,13 +99,28 @@
         <!-- Training Objective / Phase 2..7 -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 7 // PRESSURE LIMIT DETECTION</span>
-            <span id="drill-progress">65–150 kPa SAFE</span>
+            <span id="drill-title">PHASE 8 // FIRST BLOWOUT CHALLENGE</span>
+            <span id="drill-progress">20.0s</span>
           </div>
           <p id="drill-text">
-            Keep each tank within safe pressure limits (<code>65–150 kPa</code>). Warning indicators activate as pressure approaches dangerous levels.
+            A plasma surge is pushing Tank A toward blowout! Equalize both tanks within safe limits (<code>65–150 kPa</code>) before time expires.
           </p>
-          <div class="limits-box" id="limits-box">
+          <div class="blowout-box" id="blowout-box">
+            <div class="indep-row">
+              <span>SURGE TIMER</span>
+              <strong class="blowout-timer" id="blowout-timer">20.0 s</strong>
+            </div>
+            <div class="eq-status-row">
+              <span id="blowout-hold-label">EQUALIZE &amp; HOLD (1.0s)</span>
+              <strong id="blowout-hold-pct">0%</strong>
+            </div>
+            <div class="gauge-bar-track">
+              <div class="gauge-bar-fill bar-green" id="bar-blowout-hold" style="width: 0%"></div>
+            </div>
+            <div class="blowout-result" id="blowout-result">ACTIVE — CONTAIN THE SURGE!</div>
+            <button class="hud-btn new-sample-btn" id="btn-retry-blowout">↻ RESTART BLOWOUT CHALLENGE</button>
+          </div>
+          <div class="limits-box hidden" id="limits-box">
             <div class="indep-row">
               <span>TANK A LIMIT</span>
               <span class="limit-badge warn" id="limit-a-badge">⚠ HIGH WARNING</span>

@@ -28,6 +28,7 @@
   const tabPhase5 = document.getElementById('tab-phase-5');
   const tabPhase6 = document.getElementById('tab-phase-6');
   const tabPhase7 = document.getElementById('tab-phase-7');
+  const tabPhase8 = document.getElementById('tab-phase-8');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -46,6 +47,11 @@
   const limitsBox = document.getElementById('limits-box');
   const limitABadge = document.getElementById('limit-a-badge');
   const limitBBadge = document.getElementById('limit-b-badge');
+  const blowoutBox = document.getElementById('blowout-box');
+  const blowoutTimerEl = document.getElementById('blowout-timer');
+  const blowoutHoldPct = document.getElementById('blowout-hold-pct');
+  const barBlowoutHold = document.getElementById('bar-blowout-hold');
+  const blowoutResultEl = document.getElementById('blowout-result');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -77,17 +83,21 @@
 
   // Simulation state
   const state = {
-    phase: 7,
-    pA: 156,
-    pB: BASE_P,
-    targetPA: 156,
-    targetPB: BASE_P,
+    phase: 8,
+    pA: 132,
+    pB: 88,
+    targetPA: 132,
+    targetPB: 88,
     conduitLinked: true,
     crossFlowRate: 0,
     indepTargetA: 142,
     indepTargetB: 86,
     indepSolved: false,
     indepClearedCount: 0,
+    blowoutTime: 20.0,
+    blowoutHold: 0,
+    blowoutStatus: 'active',
+    blowoutReason: '',
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -253,6 +263,42 @@
     limitBBadge.className = `limit-badge ${limB.level}`;
   }
 
+  function startBlowoutChallenge() {
+    state.blowoutTime = 20.0;
+    state.blowoutHold = 0;
+    state.blowoutStatus = 'active';
+    state.blowoutReason = '';
+    state.pA = 132;
+    state.pB = 88;
+    state.targetPA = 132;
+    state.targetPB = 88;
+    updateBlowoutUI();
+  }
+
+  function updateBlowoutUI() {
+    if (!blowoutTimerEl) return;
+    blowoutTimerEl.textContent = `${state.blowoutTime.toFixed(1)} s`;
+    blowoutTimerEl.classList.remove('warn', 'danger');
+    if (state.blowoutTime <= 5) blowoutTimerEl.classList.add('danger');
+    else if (state.blowoutTime <= 10) blowoutTimerEl.classList.add('warn');
+
+    const pct = Math.min(100, Math.round((state.blowoutHold / 1.0) * 100));
+    blowoutHoldPct.textContent = `${pct}%`;
+    barBlowoutHold.style.width = `${pct}%`;
+    drillProgress.textContent = `${state.blowoutTime.toFixed(1)}s`;
+
+    blowoutResultEl.classList.remove('win', 'lose');
+    if (state.blowoutStatus === 'win') {
+      blowoutResultEl.classList.add('win');
+      blowoutResultEl.textContent = '✓ WIN — SURGE CONTAINED & EQUALIZED!';
+    } else if (state.blowoutStatus === 'lose') {
+      blowoutResultEl.classList.add('lose');
+      blowoutResultEl.textContent = `✕ LOSE — ${state.blowoutReason}`;
+    } else {
+      blowoutResultEl.textContent = 'ACTIVE — CONTAIN THE SURGE!';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -262,6 +308,7 @@
     tabPhase5.classList.toggle('active', phaseNum === 5);
     tabPhase6.classList.toggle('active', phaseNum === 6);
     tabPhase7.classList.toggle('active', phaseNum === 7);
+    tabPhase8.classList.toggle('active', phaseNum === 8);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -269,6 +316,7 @@
     tabPhase5.setAttribute('aria-selected', String(phaseNum === 5));
     tabPhase6.setAttribute('aria-selected', String(phaseNum === 6));
     tabPhase7.setAttribute('aria-selected', String(phaseNum === 7));
+    tabPhase8.setAttribute('aria-selected', String(phaseNum === 8));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -276,6 +324,7 @@
     dualTankBox.classList.toggle('hidden', phaseNum !== 5);
     indepBox.classList.toggle('hidden', phaseNum !== 6);
     limitsBox.classList.toggle('hidden', phaseNum !== 7);
+    blowoutBox.classList.toggle('hidden', phaseNum !== 8);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -327,7 +376,7 @@
         'Set <strong>Tank A</strong> &amp; <strong>Tank B</strong> independently to match their separate target readings (<code>±1.5 kPa</code>). Hold <code>Shift</code> for fine tuning.';
       generateIndependentTargets();
       equalizePressures();
-    } else {
+    } else if (phaseNum === 7) {
       headerTitle.textContent = 'PRESSURE LIMIT DETECTION';
       drillTitle.textContent = 'PHASE 7 // PRESSURE LIMIT DETECTION';
       drillProgress.textContent = '65–150 kPa SAFE';
@@ -335,6 +384,12 @@
         'Keep each tank within safe pressure limits (<code>65–150 kPa</code>). Warning indicators activate as pressure approaches dangerous levels.';
       state.targetPA = 156;
       state.targetPB = BASE_P;
+    } else {
+      headerTitle.textContent = 'FIRST BLOWOUT CHALLENGE';
+      drillTitle.textContent = 'PHASE 8 // FIRST BLOWOUT CHALLENGE';
+      drillText.innerHTML =
+        'A plasma surge is pushing Tank A toward blowout! Equalize both tanks within safe limits (<code>65–150 kPa</code>) before time expires.';
+      startBlowoutChallenge();
     }
   }
 
@@ -401,6 +456,8 @@
   tabPhase5.addEventListener('click', () => setPhase(5));
   tabPhase6.addEventListener('click', () => setPhase(6));
   tabPhase7.addEventListener('click', () => setPhase(7));
+  tabPhase8.addEventListener('click', () => setPhase(8));
+  document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -693,6 +750,34 @@
       updateIndependentUI();
     } else if (state.phase === 7) {
       updateLimitsUI();
+    } else if (state.phase === 8) {
+      if (state.blowoutStatus === 'active') {
+        state.blowoutTime = Math.max(0, state.blowoutTime - dt);
+        // Plasma surge pushes Tank A upward until contained
+        state.targetPA = clamp(state.targetPA + 2.4 * dt, MIN_P, MAX_P);
+
+        const overLimit =
+          state.pA > WARN_MAX || state.pA < WARN_MIN || state.pB > WARN_MAX || state.pB < WARN_MIN;
+        const inSafeBand =
+          state.pA >= SAFE_MIN && state.pA <= SAFE_MAX && state.pB >= SAFE_MIN && state.pB <= SAFE_MAX;
+
+        if (overLimit) {
+          state.blowoutStatus = 'lose';
+          state.blowoutReason = 'PRESSURE EXCEEDED SAFE LIMIT!';
+        } else if (state.blowoutTime <= 0) {
+          state.blowoutStatus = 'lose';
+          state.blowoutReason = 'TIME EXPIRED — RELAY BLOWOUT!';
+        } else if (absDp <= 2.0 && inSafeBand) {
+          state.blowoutHold += dt;
+          if (state.blowoutHold >= 1.0) {
+            state.blowoutStatus = 'win';
+            state.blowoutReason = 'SURGE CONTAINED & EQUALIZED!';
+          }
+        } else {
+          state.blowoutHold = Math.max(0, state.blowoutHold - dt * 1.5);
+        }
+      }
+      updateBlowoutUI();
     }
   }
 
@@ -938,8 +1023,8 @@
       ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
     }
 
-    // Phase 7: Safe pressure limit lines and warning/danger indicators
-    if (state.phase === 7) {
+    // Phase 7 & 8: Safe pressure limit lines and warning/danger indicators
+    if (state.phase === 7 || state.phase === 8) {
       const maxRatio = (SAFE_MAX - MIN_P) / (MAX_P - MIN_P);
       const minRatio = (SAFE_MIN - MIN_P) / (MAX_P - MIN_P);
       const maxY = sgY + sgH - sgH * maxRatio;
@@ -1178,6 +1263,36 @@
     ctx.moveTo(rightX - 6, topY + 6);
     ctx.lineTo(rightX - 6, bottomY);
     ctx.stroke();
+
+    // Phase 8: First Blowout Challenge canvas banner (Timer / WIN / LOSE)
+    if (state.phase === 8) {
+      const isWin = state.blowoutStatus === 'win';
+      const isLose = state.blowoutStatus === 'lose';
+      const bannerColor = isWin ? '#10b981' : isLose ? '#ef4444' : state.blowoutTime <= 5 ? '#ef4444' : '#f59e0b';
+      const bannerBg = isWin
+        ? 'rgba(16, 185, 129, 0.18)'
+        : isLose
+          ? 'rgba(239, 68, 68, 0.22)'
+          : 'rgba(245, 158, 11, 0.15)';
+      const bannerText = isWin
+        ? '✓ WIN: BLOWOUT PREVENTED!'
+        : isLose
+          ? `✕ BLOWOUT: ${state.blowoutReason}`
+          : `SURGE TIMER: ${state.blowoutTime.toFixed(1)}s — EQUALIZE NOW!`;
+
+      ctx.fillStyle = bannerBg;
+      ctx.strokeStyle = bannerColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 142, topY - 56, 284, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isWin ? '#34d399' : isLose ? '#fca5a5' : '#fde68a';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(bannerText, cx, topY - 41);
+    }
 
     // Phase 4: Pressure Equalization challenge visual feedback
     if (state.phase === 4) {
