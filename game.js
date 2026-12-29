@@ -31,6 +31,7 @@
   const tabPhase8 = document.getElementById('tab-phase-8');
   const tabPhase9 = document.getElementById('tab-phase-9');
   const tabPhase10 = document.getElementById('tab-phase-10');
+  const tabPhase11 = document.getElementById('tab-phase-11');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -66,6 +67,12 @@
   const trackHoldLabel = document.getElementById('track-hold-label');
   const trackHoldPct = document.getElementById('track-hold-pct');
   const barTrackHold = document.getElementById('bar-track-hold');
+  const limvisBox = document.getElementById('limvis-box');
+  const limvisPct = document.getElementById('limvis-pct');
+  const barLimvis = document.getElementById('bar-limvis');
+  const limvisHoldPct = document.getElementById('limvis-hold-pct');
+  const barLimvisHold = document.getElementById('bar-limvis-hold');
+  const limvisResult = document.getElementById('limvis-result');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -97,26 +104,28 @@
 
   // Simulation state
   const state = {
-    phase: 10,
+    phase: 11,
     pA: BASE_P,
     pB: BASE_P,
     targetPA: BASE_P,
     targetPB: BASE_P,
     conduitLinked: true,
     crossFlowRate: 0,
-    indepTargetA: 142,
-    indepTargetB: 86,
+    indepTargetA: 144,
+    indepTargetB: 78,
     indepSolved: false,
     indepClearedCount: 0,
     blowoutTime: 20.0,
     blowoutHold: 0,
     blowoutStatus: 'active',
     blowoutReason: '',
-    fogDensity: 0.45,
+    fogDensity: 0.05,
     fogClouds: [],
     trackStage: 0,
     trackHold: 0,
     trackComplete: false,
+    limvisHold: 0,
+    limvisStatus: 'active',
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -410,6 +419,54 @@
     }
   }
 
+  function startLimitedVisibilityChallenge() {
+    const pairs = [
+      [144, 78],
+      [74, 138],
+      [150, 92],
+      [84, 146]
+    ];
+    const pick = pairs[Math.floor(Math.random() * pairs.length)];
+    state.indepTargetA = pick[0];
+    state.indepTargetB = pick[1];
+    state.fogDensity = 0.05;
+    state.limvisHold = 0;
+    state.limvisStatus = 'active';
+    state.pA = BASE_P;
+    state.pB = BASE_P;
+    state.targetPA = BASE_P;
+    state.targetPB = BASE_P;
+    updateLimvisUI();
+  }
+
+  function updateLimvisUI() {
+    if (!limvisPct) return;
+    const visPct = Math.max(0, Math.round((1 - state.fogDensity) * 100));
+    limvisPct.textContent = `${visPct}%`;
+    barLimvis.style.width = `${visPct}%`;
+    drillProgress.textContent = `VIS: ${visPct}%`;
+
+    barLimvis.classList.remove('bar-cyan', 'bar-amber', 'bar-red');
+    if (visPct > 45) barLimvis.classList.add('bar-cyan');
+    else if (visPct > 25) barLimvis.classList.add('bar-amber');
+    else barLimvis.classList.add('bar-red');
+
+    const lockPct = Math.min(100, Math.round((state.limvisHold / 0.8) * 100));
+    limvisHoldPct.textContent = `${lockPct}%`;
+    barLimvisHold.style.width = `${lockPct}%`;
+
+    limvisResult.classList.remove('win', 'lose');
+    if (state.limvisStatus === 'win') {
+      limvisResult.classList.add('win');
+      limvisResult.textContent = '✓ WIN — CALIBRATED BEFORE BLACKOUT!';
+    } else if (state.limvisStatus === 'lose') {
+      limvisResult.classList.add('lose');
+      limvisResult.textContent = '✕ LOSE — VISIBILITY TOO LOW (BLACKOUT)!';
+    } else {
+      limvisResult.textContent = 'ACTIVE — ADJUST BEFORE BLACKOUT!';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -422,6 +479,7 @@
     tabPhase8.classList.toggle('active', phaseNum === 8);
     tabPhase9.classList.toggle('active', phaseNum === 9);
     tabPhase10.classList.toggle('active', phaseNum === 10);
+    tabPhase11.classList.toggle('active', phaseNum === 11);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -432,6 +490,7 @@
     tabPhase8.setAttribute('aria-selected', String(phaseNum === 8));
     tabPhase9.setAttribute('aria-selected', String(phaseNum === 9));
     tabPhase10.setAttribute('aria-selected', String(phaseNum === 10));
+    tabPhase11.setAttribute('aria-selected', String(phaseNum === 11));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -442,6 +501,7 @@
     blowoutBox.classList.toggle('hidden', phaseNum !== 8);
     fogBox.classList.toggle('hidden', phaseNum !== 9);
     trackingBox.classList.toggle('hidden', phaseNum !== 10);
+    limvisBox.classList.toggle('hidden', phaseNum !== 11);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -513,12 +573,18 @@
       drillText.innerHTML =
         'Drifting fog is rolling across the relay trench, gradually reducing the visibility of distant tank target indicators.';
       resetFogEnvironment();
-    } else {
+    } else if (phaseNum === 10) {
       headerTitle.textContent = 'TARGET INDICATORS TRACKING';
       drillTitle.textContent = 'PHASE 10 // TARGET TRACKING';
       drillText.innerHTML =
         'Follow the color-coded indicators (<span style="color:#38bdf8">Cyan = Pump ↑</span>, <span style="color:#fbbf24">Amber = Vent ↓</span>, <span style="color:#34d399">Green = On Target</span>) while monitoring readings through the fog.';
       startTrackingDrill();
+    } else {
+      headerTitle.textContent = 'LIMITED VISIBILITY CHALLENGE';
+      drillTitle.textContent = 'PHASE 11 // LIMITED VISIBILITY';
+      drillText.innerHTML =
+        'Fog density is rising rapidly, fading target indicators! Adjust both tanks to their targets before visibility drops below <code>15%</code>.';
+      startLimitedVisibilityChallenge();
     }
   }
 
@@ -588,9 +654,11 @@
   tabPhase8.addEventListener('click', () => setPhase(8));
   tabPhase9.addEventListener('click', () => setPhase(9));
   tabPhase10.addEventListener('click', () => setPhase(10));
+  tabPhase11.addEventListener('click', () => setPhase(11));
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
   document.getElementById('btn-restart-tracking').addEventListener('click', startTrackingDrill);
+  document.getElementById('btn-restart-limvis').addEventListener('click', startLimitedVisibilityChallenge);
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -949,6 +1017,30 @@
         }
       }
       updateTrackingUI();
+    } else if (state.phase === 11) {
+      for (const c of state.fogClouds) {
+        c.x += c.vx * dt;
+        if (c.x > 1.25) c.x = -0.25;
+      }
+
+      if (state.limvisStatus === 'active') {
+        state.fogDensity = Math.min(0.86, state.fogDensity + 0.042 * dt);
+        if (state.fogDensity >= 0.85) {
+          state.limvisStatus = 'lose';
+        } else {
+          const okA = Math.abs(state.pA - state.indepTargetA) <= 2.0;
+          const okB = Math.abs(state.pB - state.indepTargetB) <= 2.0;
+          if (okA && okB) {
+            state.limvisHold += dt;
+            if (state.limvisHold >= 0.8) {
+              state.limvisStatus = 'win';
+            }
+          } else {
+            state.limvisHold = Math.max(0, state.limvisHold - dt * 1.5);
+          }
+        }
+      }
+      updateLimvisUI();
     }
   }
 
@@ -1171,14 +1263,15 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
-    // Phase 6, 9 & 10: Target pressure marker on tank sight glass
-    if (state.phase === 6 || state.phase === 9 || state.phase === 10) {
+    // Phase 6, 9, 10 & 11: Target pressure marker on tank sight glass
+    if (state.phase === 6 || state.phase === 9 || state.phase === 10 || state.phase === 11) {
       const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
-      const isLocked = Math.abs(pressure - targetVal) <= (state.phase === 10 ? 2.0 : 1.5);
-      const fogAlpha = state.phase === 9 ? Math.max(0.06, 1 - state.fogDensity * 1.08) : 1;
-      const guide = state.phase === 10 ? getTrackingGuide(pressure, targetVal) : null;
+      const isLocked = Math.abs(pressure - targetVal) <= (state.phase >= 10 ? 2.0 : 1.5);
+      const fogAlpha =
+        state.phase === 9 || state.phase === 11 ? Math.max(0.04, 1 - state.fogDensity * 1.12) : 1;
+      const guide = state.phase === 10 || state.phase === 11 ? getTrackingGuide(pressure, targetVal) : null;
       const lineColor = guide ? guide.color : isLocked ? '#10b981' : '#fbbf24';
 
       ctx.save();
@@ -1197,9 +1290,10 @@
       ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
       ctx.restore();
 
-      // Phase 10: Color-coded directional tracking beacon above tank
-      if (state.phase === 10 && guide) {
+      // Phase 10 & 11: Color-coded directional tracking beacon above tank
+      if ((state.phase === 10 || state.phase === 11) && guide) {
         ctx.save();
+        ctx.globalAlpha = state.phase === 11 ? fogAlpha : 1;
         ctx.fillStyle = 'rgba(10, 15, 22, 0.9)';
         ctx.strokeStyle = guide.color;
         ctx.lineWidth = 2;
@@ -1704,8 +1798,8 @@
     drawPressureTank(tankAX, tankY, tankW, tankH, state.pA, 'TANK A', '#22d3ee', 'A');
     drawPressureTank(tankBX, tankY, tankW, tankH, state.pB, 'TANK B', '#f59e0b', 'B');
 
-    // Phase 9 & 10: Drifting fog across the substation relay trench
-    if (state.phase === 9 || state.phase === 10) {
+    // Phase 9, 10 & 11: Drifting fog across the substation relay trench
+    if (state.phase === 9 || state.phase === 10 || state.phase === 11) {
       ctx.save();
       // Ambient haze layer
       ctx.fillStyle = `rgba(148, 175, 198, ${state.fogDensity * 0.28})`;
