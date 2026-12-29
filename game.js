@@ -24,8 +24,13 @@
   const tabPhase1 = document.getElementById('tab-phase-1');
   const tabPhase2 = document.getElementById('tab-phase-2');
   const tabPhase3 = document.getElementById('tab-phase-3');
+  const tabPhase4 = document.getElementById('tab-phase-4');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
+  const equalizeBox = document.getElementById('equalize-box');
+  const eqStatusLabel = document.getElementById('eq-status-label');
+  const eqHoldPct = document.getElementById('eq-hold-pct');
+  const barEqHold = document.getElementById('bar-eq-hold');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -53,16 +58,19 @@
 
   // Simulation state
   const state = {
-    phase: 3,
-    pA: BASE_P,
-    pB: BASE_P,
-    targetPA: BASE_P,
-    targetPB: BASE_P,
+    phase: 4,
+    pA: 140,
+    pB: 92,
+    targetPA: 140,
+    targetPB: 92,
     // Damped spring physics for manometer fluid displacement (cm)
-    dh: 0,
+    dh: 48 * FLUID_FACTOR,
     dhVel: 0,
     time: 0,
     drillStep: 1,
+    eqHoldTimer: 0,
+    eqSolved: false,
+    eqClearedCount: 0,
     valveHotspots: [],
     tankBounds: [],
     hoveredValve: null,
@@ -113,17 +121,58 @@
     identifyFeedback.className = 'identify-feedback';
   }
 
+  function startEqualizationChallenge() {
+    const challenges = [
+      [140, 92],
+      [78, 126],
+      [152, 108],
+      [84, 138],
+      [125, 75]
+    ];
+    const pick = challenges[Math.floor(Math.random() * challenges.length)];
+    state.targetPA = pick[0];
+    state.targetPB = pick[1];
+    state.eqHoldTimer = 0;
+    state.eqSolved = false;
+    updateEqualizationUI(Math.abs(state.pA - state.pB));
+  }
+
+  function updateEqualizationUI(absDp) {
+    if (!eqStatusLabel) return;
+    const row = eqStatusLabel.parentElement;
+    if (state.eqSolved) {
+      row.classList.add('balanced');
+      eqStatusLabel.textContent = '✓ PRESSURE EQUALIZED!';
+      eqHoldPct.textContent = '100%';
+      barEqHold.style.width = '100%';
+    } else if (absDp <= 1.5) {
+      row.classList.add('balanced');
+      const pct = Math.min(100, Math.round((state.eqHoldTimer / 1.0) * 100));
+      eqStatusLabel.textContent = 'BALANCED — HOLD STEADY...';
+      eqHoldPct.textContent = `${pct}%`;
+      barEqHold.style.width = `${pct}%`;
+    } else {
+      row.classList.remove('balanced');
+      eqStatusLabel.textContent = `IMBALANCED (ΔP = ${absDp.toFixed(1)} kPa)`;
+      eqHoldPct.textContent = '0%';
+      barEqHold.style.width = '0%';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
     tabPhase2.classList.toggle('active', phaseNum === 2);
     tabPhase3.classList.toggle('active', phaseNum === 3);
+    tabPhase4.classList.toggle('active', phaseNum === 4);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
+    tabPhase4.setAttribute('aria-selected', String(phaseNum === 4));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
+    equalizeBox.classList.toggle('hidden', phaseNum !== 4);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -143,13 +192,20 @@
       state.targetPB = 100;
       identifyFeedback.textContent = '';
       identifyFeedback.className = 'identify-feedback';
-    } else {
+    } else if (phaseNum === 3) {
       headerTitle.textContent = 'BASIC PLAYER CONTROLS';
       drillTitle.textContent = 'PHASE 3 // VALVE CONTROLS';
       drillProgress.textContent = 'INTERACTIVE';
       drillText.innerHTML =
         'Operate the manometer valves using <strong>Keyboard</strong> or <strong>Mouse</strong> (click, hold, or scroll wheel over a tank).';
       setInputStatus('Ready — click/hold valves, scroll, or press keys.');
+    } else {
+      headerTitle.textContent = 'PRESSURE EQUALIZATION';
+      drillTitle.textContent = 'PHASE 4 // PRESSURE EQUALIZATION';
+      drillProgress.textContent = `CLEARED: ${state.eqClearedCount}`;
+      drillText.innerHTML =
+        'Balance both U-tube liquid columns to the <strong>0 cm</strong> baseline (<code>|ΔP| ≤ 1.5 kPa</code>) using the tank valves.';
+      startEqualizationChallenge();
     }
   }
 
@@ -212,6 +268,8 @@
   tabPhase1.addEventListener('click', () => setPhase(1));
   tabPhase2.addEventListener('click', () => setPhase(2));
   tabPhase3.addEventListener('click', () => setPhase(3));
+  tabPhase4.addEventListener('click', () => setPhase(4));
+  document.getElementById('btn-next-challenge').addEventListener('click', startEqualizationChallenge);
   document.getElementById('btn-new-sample').addEventListener('click', generateUnequalSample);
   document.querySelectorAll('.id-btn').forEach((btn) => {
     btn.addEventListener('click', () => checkIdentification(btn.dataset.guess));
@@ -441,6 +499,23 @@
         drillText.textContent =
           'Phase 1 Complete! Manometer calibrated & Plasma Conduits nominal. Feel free to continue experimenting.';
       }
+    } else if (state.phase === 4) {
+      if (!state.eqSolved) {
+        if (absDp <= 1.5) {
+          state.eqHoldTimer += dt;
+          if (state.eqHoldTimer >= 1.0) {
+            state.eqSolved = true;
+            state.eqClearedCount += 1;
+            drillProgress.textContent = `CLEARED: ${state.eqClearedCount}`;
+          }
+        } else {
+          state.eqHoldTimer = Math.max(0, state.eqHoldTimer - dt * 1.5);
+        }
+      } else if (absDp > 2.5) {
+        state.eqSolved = false;
+        state.eqHoldTimer = 0;
+      }
+      updateEqualizationUI(absDp);
     }
   }
 
@@ -817,11 +892,16 @@
     const leftFluidY = midLevelY + clampedShift;
     const rightFluidY = midLevelY - clampedShift;
 
-    // Draw manometer fluid (glowing cyan-teal indicator liquid)
+    const isEqualized = Math.abs(state.pA - state.pB) <= 1.5 && Math.abs(dh) <= 1.5;
+    const fluidColor = isEqualized ? '#10b981' : '#06b6d4';
+    const fluidGlow = isEqualized ? 'rgba(16, 185, 129, 0.7)' : 'rgba(34, 211, 238, 0.5)';
+    const meniscusColor = isEqualized ? '#a7f3d0' : '#a5f3fc';
+
+    // Draw manometer fluid (glowing emerald when equalized, cyan-teal otherwise)
     ctx.save();
-    ctx.shadowColor = 'rgba(34, 211, 238, 0.5)';
-    ctx.shadowBlur = 10;
-    ctx.strokeStyle = '#06b6d4';
+    ctx.shadowColor = fluidGlow;
+    ctx.shadowBlur = isEqualized ? 16 : 10;
+    ctx.strokeStyle = fluidColor;
     ctx.lineWidth = tubeWidth - 6;
     ctx.lineCap = 'butt';
     ctx.beginPath();
@@ -833,7 +913,7 @@
     ctx.restore();
 
     // Meniscus highlights
-    ctx.fillStyle = '#a5f3fc';
+    ctx.fillStyle = meniscusColor;
     ctx.fillRect(leftX - (tubeWidth - 6) / 2, leftFluidY - 2, tubeWidth - 6, 3);
     ctx.fillRect(rightX - (tubeWidth - 6) / 2, rightFluidY - 2, tubeWidth - 6, 3);
 
@@ -848,6 +928,57 @@
     ctx.moveTo(rightX - 6, topY + 6);
     ctx.lineTo(rightX - 6, bottomY);
     ctx.stroke();
+
+    // Phase 4: Pressure Equalization challenge visual feedback
+    if (state.phase === 4) {
+      // Target 0 cm baseline across both legs
+      ctx.save();
+      ctx.setLineDash(isEqualized ? [] : [5, 4]);
+      ctx.strokeStyle = isEqualized ? '#10b981' : 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = isEqualized ? 2 : 1;
+      if (isEqualized) {
+        ctx.shadowColor = 'rgba(16, 185, 129, 0.75)';
+        ctx.shadowBlur = 10;
+      }
+      ctx.beginPath();
+      ctx.moveTo(leftX - 24, midLevelY);
+      ctx.lineTo(rightX + 24, midLevelY);
+      ctx.stroke();
+      ctx.restore();
+
+      const absDp = Math.abs(state.pA - state.pB);
+      const bannerColor = state.eqSolved ? '#10b981' : isEqualized ? '#34d399' : '#f59e0b';
+      const bannerText = state.eqSolved
+        ? '✓ PRESSURE EQUALIZED (ΔP = 0.0 kPa)'
+        : isEqualized
+          ? 'BALANCED — HOLD STEADY...'
+          : `IMBALANCE: ΔP = ${(state.pA - state.pB >= 0 ? '+' : '')}${(state.pA - state.pB).toFixed(1)} kPa`;
+
+      ctx.fillStyle = state.eqSolved || isEqualized ? 'rgba(16, 185, 129, 0.16)' : 'rgba(245, 158, 11, 0.15)';
+      ctx.strokeStyle = bannerColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 122, topY - 56, 244, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = bannerColor;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(bannerText, cx, topY - 41);
+
+      // Pulsing equilibrium ring when solved
+      if (state.eqSolved) {
+        const pulse = (state.time * 1.4) % 1;
+        ctx.save();
+        ctx.strokeStyle = `rgba(16, 185, 129, ${(1 - pulse) * 0.65})`;
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(cx, midLevelY, 22 + pulse * 36, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    }
 
     // Phase 2: Visual teaching overlays for identifying unequal pressure
     if (state.phase === 2) {
