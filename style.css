@@ -56,12 +56,19 @@ html, body {
 
 .phase-switcher {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  flex: 0 1 auto;
+  max-width: 52vw;
+  overflow-x: auto;
   gap: 3px;
   background: #090e14;
   padding: 3px;
   border-radius: 5px;
   border: 1px solid var(--panel-border);
+}
+
+.phase-tab {
+  flex: 0 0 auto;
 }
 
 .phase-tab {
@@ -233,6 +240,14 @@ html, body {
   width: 300px;
   max-height: calc(100vh - 84px);
   overflow-y: auto;
+}
+
+.phase-final .instructions-panel {
+  display: none;
+}
+
+.phase-final .pressure-panel {
+  width: 270px;
 }
 
 .gauge-grid {
@@ -789,6 +804,24 @@ html, body {
 
 .multitank-box.hidden {
   display: none;
+}
+
+.stabilization-box {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(239, 68, 68, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.stabilization-box.hidden {
+  display: none;
+}
+
+.stabilization-box .telemetry-status {
+  color: #fbbf24;
+  line-height: 1.4;
 }
 
 .final-relay-box {

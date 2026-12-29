@@ -37,6 +37,7 @@
   const tabPhase14 = document.getElementById('tab-phase-14');
   const tabPhase15 = document.getElementById('tab-phase-15');
   const tabPhase17 = document.getElementById('tab-phase-17');
+  const tabPhase18 = document.getElementById('tab-phase-18');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -96,6 +97,13 @@
   const timingTgtB = document.getElementById('timing-tgt-b');
   const timingMatchBadge = document.getElementById('timing-match-badge');
   const multitankBox = document.getElementById('multitank-box');
+  const stabilizationBox = document.getElementById('stabilization-box');
+  const stabilizationTimerEl = document.getElementById('stabilization-timer');
+  const stabilizationStatusEl = document.getElementById('stabilization-status');
+  const stabilizationHoldPctEl = document.getElementById('stabilization-hold-pct');
+  const barStabilizationHold = document.getElementById('bar-stabilization-hold');
+  const stabilizationEventEl = document.getElementById('stabilization-event');
+  const stabilizationResultEl = document.getElementById('stabilization-result');
   const finalRelayBox = document.getElementById('final-relay-box');
   const relayDiffReadouts = {
     ab: document.getElementById('relay-dp-ab'),
@@ -189,6 +197,12 @@
     finalRelayHold: 0,
     finalRelaySolved: false,
     relayFlows: [0, 0, 0],
+    stabilizationTime: 30,
+    stabilizationHold: 0,
+    stabilizationStatus: 'active',
+    stabilizationEventTimer: 1.8,
+    stabilizationEventTank: 'A',
+    stabilizationEventText: 'Rapid pressure transients active — monitor all four tank limits.',
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -725,7 +739,61 @@
         safeCount += 1;
       }
     }
-    drillProgress.textContent = `${safeCount} / 4 SAFE`;
+    drillProgress.textContent = state.phase === 18 ? `${safeCount} / 4 IN RANGE` : `${safeCount} / 4 SAFE`;
+    return safeCount;
+  }
+
+  const STABILIZATION_HOLD_REQUIRED = 8.0;
+
+  function startStabilizationChallenge() {
+    state.pA = 110;
+    state.pB = 85;
+    state.pC = 130;
+    state.pD = 95;
+    state.targetPA = state.pA;
+    state.targetPB = state.pB;
+    state.targetPC = state.pC;
+    state.targetPD = state.pD;
+    state.stabilizationTime = 30;
+    state.stabilizationHold = 0;
+    state.stabilizationStatus = 'active';
+    state.stabilizationEventTimer = 1.6;
+    state.stabilizationEventTank = 'A';
+    state.stabilizationEventText = 'Rapid pressure transients active — monitor all four tank limits.';
+    updateStabilizationUI(4);
+    updateMultiTankUI();
+  }
+
+  function updateStabilizationUI(safeCount) {
+    if (!stabilizationTimerEl) return;
+    stabilizationTimerEl.textContent = `${state.stabilizationTime.toFixed(1)} s`;
+    stabilizationTimerEl.classList.remove('warn', 'danger');
+    if (state.stabilizationTime <= 6) stabilizationTimerEl.classList.add('danger');
+    else if (state.stabilizationTime <= 12) stabilizationTimerEl.classList.add('warn');
+
+    const holdPercent = state.stabilizationStatus === 'win'
+      ? 100
+      : Math.min(100, Math.round((state.stabilizationHold / STABILIZATION_HOLD_REQUIRED) * 100));
+    stabilizationHoldPctEl.textContent = `${holdPercent}%`;
+    barStabilizationHold.style.width = `${holdPercent}%`;
+    stabilizationStatusEl.textContent = state.stabilizationStatus === 'win'
+      ? '✓ ALL FOUR TANKS HELD IN RANGE'
+      : `${safeCount} / 4 TANKS IN SAFE RANGE — HOLD ALL FOUR`;
+    stabilizationEventEl.textContent = state.stabilizationEventText;
+
+    stabilizationResultEl.classList.remove('win', 'lose');
+    if (state.stabilizationStatus === 'win') {
+      stabilizationResultEl.classList.add('win');
+      stabilizationResultEl.textContent = '✓ SYSTEM STABILIZED — RELAY PRESSURES SECURED!';
+      drillProgress.textContent = 'SYSTEM STABLE';
+    } else if (state.stabilizationStatus === 'lose') {
+      stabilizationResultEl.classList.add('lose');
+      stabilizationResultEl.textContent = '✕ TIME EXPIRED — THE RELAY REMAINS UNSTABLE.';
+      drillProgress.textContent = 'RUN FAILED';
+    } else {
+      stabilizationResultEl.textContent = 'ACTIVE — STABILIZE THE ENTIRE LINKED SYSTEM.';
+      drillProgress.textContent = `${state.stabilizationTime.toFixed(1)}s`;
+    }
   }
 
   const FINAL_RELAY_TARGETS = [18, -22, 16];
@@ -780,6 +848,7 @@
 
   function setPhase(phaseNum) {
     state.phase = phaseNum;
+    document.body.classList.toggle('phase-final', phaseNum === 17 || phaseNum === 18);
     tabPhase1.classList.toggle('active', phaseNum === 1);
     tabPhase2.classList.toggle('active', phaseNum === 2);
     tabPhase3.classList.toggle('active', phaseNum === 3);
@@ -796,6 +865,7 @@
     tabPhase14.classList.toggle('active', phaseNum === 14);
     tabPhase15.classList.toggle('active', phaseNum === 15);
     tabPhase17.classList.toggle('active', phaseNum === 17);
+    tabPhase18.classList.toggle('active', phaseNum === 18);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -812,6 +882,7 @@
     tabPhase14.setAttribute('aria-selected', String(phaseNum === 14));
     tabPhase15.setAttribute('aria-selected', String(phaseNum === 15));
     tabPhase17.setAttribute('aria-selected', String(phaseNum === 17));
+    tabPhase18.setAttribute('aria-selected', String(phaseNum === 18));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -826,7 +897,9 @@
     missionBox.classList.toggle('hidden', phaseNum !== 12);
     surgeBox.classList.toggle('hidden', phaseNum !== 13);
     surgeTimingBox.classList.toggle('hidden', phaseNum !== 14);
-    multitankBox.classList.toggle('hidden', phaseNum !== 15);
+    multitankBox.classList.toggle('hidden', phaseNum !== 15 && phaseNum !== 18);
+    stabilizationBox.classList.toggle('hidden', phaseNum !== 18);
+    document.getElementById('btn-reset-multi').classList.toggle('hidden', phaseNum === 18);
     finalRelayBox.classList.toggle('hidden', phaseNum !== 17);
 
     if (phaseNum === 1) {
@@ -942,6 +1015,12 @@
       drillText.innerHTML =
         'The final relay links four pressure tanks through three U-tube manometers. Tune the adjacent pressure differences to the specified signed values and hold all loops stable.';
       startFinalRelay();
+    } else if (phaseNum === 18) {
+      headerTitle.textContent = 'CRITICAL PRESSURE STABILIZATION';
+      drillTitle.textContent = 'PHASE 18 // CRITICAL STABILIZATION';
+      drillText.innerHTML =
+        'Rapid surges are striking the linked four-tank manifold. Keep every tank inside its own safe band and hold the complete system stable before the 30-second clock expires.';
+      startStabilizationChallenge();
     }
   }
 
@@ -1017,8 +1096,10 @@
   tabPhase14.addEventListener('click', () => setPhase(14));
   tabPhase15.addEventListener('click', () => setPhase(15));
   tabPhase17.addEventListener('click', () => setPhase(17));
+  tabPhase18.addEventListener('click', () => setPhase(18));
   document.getElementById('btn-reset-multi').addEventListener('click', startMultiTankPhase);
   document.getElementById('btn-restart-relay').addEventListener('click', startFinalRelay);
+  document.getElementById('btn-restart-stabilization').addEventListener('click', startStabilizationChallenge);
   document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
@@ -1272,14 +1353,11 @@
     state.pD += (state.targetPD - state.pD) * Math.min(1, dt * 6);
 
     if (state.phase === 17) {
-      const flowAB = (state.pA - state.pB) * 0.1;
-      const flowBC = (state.pB - state.pC) * 0.1;
-      const flowCD = (state.pC - state.pD) * 0.1;
+      // Branch flow indicates the signed correction required at each linked leg.
+      const flowAB = (state.pA - state.pB - FINAL_RELAY_TARGETS[0]) * 0.1;
+      const flowBC = (state.pB - state.pC - FINAL_RELAY_TARGETS[1]) * 0.1;
+      const flowCD = (state.pC - state.pD - FINAL_RELAY_TARGETS[2]) * 0.1;
       state.relayFlows = [flowAB, flowBC, flowCD];
-      state.pA = clamp(state.pA - flowAB * dt, MIN_P, MAX_P);
-      state.pB = clamp(state.pB + (flowAB - flowBC) * dt, MIN_P, MAX_P);
-      state.pC = clamp(state.pC + (flowBC - flowCD) * dt, MIN_P, MAX_P);
-      state.pD = clamp(state.pD + flowCD * dt, MIN_P, MAX_P);
 
       if (!state.finalRelaySolved) {
         const differences = [state.pA - state.pB, state.pB - state.pC, state.pC - state.pD];
@@ -1297,6 +1375,60 @@
         }
       }
       updateFinalRelayUI();
+    } else if (state.phase === 18) {
+      if (state.stabilizationStatus === 'active') {
+        // Rapid ambient oscillations and discrete relay surges push the pump setpoints.
+        const frequencies = [6.2, 5.4, 7.1, 5.9];
+        const offsets = [0.2, 1.4, 2.7, 4.1];
+        const targets = ['targetPA', 'targetPB', 'targetPC', 'targetPD'];
+        targets.forEach((key, index) => {
+          state[key] = clamp(
+            state[key] + Math.sin(state.time * frequencies[index] + offsets[index]) * 1.25 * dt,
+            MIN_P,
+            MAX_P
+          );
+        });
+
+        state.stabilizationTime = Math.max(0, state.stabilizationTime - dt);
+        state.stabilizationEventTimer -= dt;
+        if (state.stabilizationEventTimer <= 0) {
+          const tanks = ['A', 'B', 'C', 'D'];
+          const tank = tanks[Math.floor(Math.random() * tanks.length)];
+          const direction = Math.random() < 0.5 ? -1 : 1;
+          const surge = 6 + Math.random() * 4;
+          const targetKey = `targetP${tank}`;
+          state[targetKey] = clamp(state[targetKey] + direction * surge, MIN_P, MAX_P);
+          state.stabilizationEventTank = tank;
+          state.stabilizationEventText = `⚡ RAPID SURGE: TANK ${tank} ${direction > 0 ? '+' : '−'}${surge.toFixed(1)} kPa — compensate now.`;
+          state.stabilizationEventTimer = 1.35 + Math.random() * 0.8;
+        }
+
+        state.relayFlows = [
+          (state.pA - state.pB) * 0.1,
+          (state.pB - state.pC) * 0.1,
+          (state.pC - state.pD) * 0.1
+        ];
+        const safeCount = updateMultiTankUI();
+        if (safeCount === 4) {
+          state.stabilizationHold += dt;
+          if (state.stabilizationHold >= STABILIZATION_HOLD_REQUIRED) {
+            state.stabilizationStatus = 'win';
+            state.stabilizationEventText = 'Pressure transients contained — all four tanks remain in range.';
+          }
+        } else {
+          state.stabilizationHold = 0;
+        }
+
+        if (state.stabilizationTime <= 0 && state.stabilizationStatus === 'active') {
+          state.stabilizationStatus = 'lose';
+        }
+
+        for (const cloud of state.fogClouds) {
+          cloud.x += cloud.vx * dt * 4;
+          if (cloud.x > 1.25) cloud.x = -0.25;
+        }
+      }
+      updateStabilizationUI(updateMultiTankUI());
     }
 
     const dp = state.pA - state.pB;
@@ -1551,8 +1683,23 @@
 
   function updateHUD() {
     const dp = state.pA - state.pB;
-    const absDp = Math.abs(dp);
-    const stability = clamp(Math.round(100 - Math.max(0, absDp - 10) * 1.8), 10, 100);
+    const stabilizationSafeCount = state.phase === 18
+      ? Object.entries(MULTI_RANGES).filter(([id, [minRange, maxRange]]) => {
+          const pressure = { A: state.pA, B: state.pB, C: state.pC, D: state.pD }[id];
+          return pressure >= minRange && pressure <= maxRange;
+        }).length
+      : null;
+    const stabilityDp = state.phase === 17
+      ? Math.max(
+          Math.abs(state.pA - state.pB - FINAL_RELAY_TARGETS[0]),
+          Math.abs(state.pB - state.pC - FINAL_RELAY_TARGETS[1]),
+          Math.abs(state.pC - state.pD - FINAL_RELAY_TARGETS[2])
+        )
+      : Math.abs(dp);
+    const stability = state.phase === 18
+      ? stabilizationSafeCount * 25
+      : clamp(Math.round(100 - Math.max(0, stabilityDp - 10) * 1.8), 10, 100);
+    const stableThreshold = state.phase === 17 ? 10 : 25;
 
     readoutPa.textContent = state.pA.toFixed(1);
     readoutPb.textContent = state.pB.toFixed(1);
@@ -1567,10 +1714,21 @@
     statusPill.classList.remove('caution', 'critical');
     barStability.classList.remove('bar-green', 'bar-amber', 'bar-red');
 
-    if (absDp <= 25) {
+    if (state.phase === 18 && stabilizationSafeCount === 4) {
       statusText.textContent = 'STABLE';
       barStability.classList.add('bar-green');
-    } else if (absDp <= SAFE_DP) {
+    } else if (state.phase === 18 && stabilizationSafeCount >= 2) {
+      statusText.textContent = 'CAUTION';
+      statusPill.classList.add('caution');
+      barStability.classList.add('bar-amber');
+    } else if (state.phase === 18) {
+      statusText.textContent = 'CRITICAL';
+      statusPill.classList.add('critical');
+      barStability.classList.add('bar-red');
+    } else if (stabilityDp <= stableThreshold) {
+      statusText.textContent = 'STABLE';
+      barStability.classList.add('bar-green');
+    } else if (stabilityDp <= SAFE_DP) {
       statusText.textContent = 'CAUTION';
       statusPill.classList.add('caution');
       barStability.classList.add('bar-amber');
@@ -1907,10 +2065,11 @@
       }
     }
 
-    // Phase 7 & 8: Safe pressure limit lines and warning/danger indicators
-    if (state.phase === 7 || state.phase === 8) {
-      const maxRatio = (SAFE_MAX - MIN_P) / (MAX_P - MIN_P);
-      const minRatio = (SAFE_MIN - MIN_P) / (MAX_P - MIN_P);
+    // Phase 7, 8 & 18: Safe pressure limit lines and warning/danger indicators
+    if (state.phase === 7 || state.phase === 8 || state.phase === 18) {
+      const [minSafe, maxSafe] = state.phase === 18 ? MULTI_RANGES[tankId] : [SAFE_MIN, SAFE_MAX];
+      const maxRatio = (maxSafe - MIN_P) / (MAX_P - MIN_P);
+      const minRatio = (minSafe - MIN_P) / (MAX_P - MIN_P);
       const maxY = sgY + sgH - sgH * maxRatio;
       const minY = sgY + sgH - sgH * minRatio;
 
@@ -1926,9 +2085,15 @@
       ctx.stroke();
       ctx.restore();
 
-      const lim = getTankLimitStatus(pressure);
+      const lim = state.phase === 18
+        ? pressure < minSafe
+          ? { level: minSafe - pressure > 8 ? 'danger' : 'warn', text: '⚠ LOW RANGE' }
+          : pressure > maxSafe
+            ? { level: pressure - maxSafe > 8 ? 'danger' : 'warn', text: '⚠ HIGH RANGE' }
+            : { level: 'safe', text: '✓ IN RANGE' }
+        : getTankLimitStatus(pressure);
       if (lim.level !== 'safe') {
-        const pulse = 0.55 + 0.45 * Math.sin(state.time * 8);
+        const pulse = 0.55 + 0.45 * Math.sin(state.time * (state.phase === 18 ? 22 : 8));
         const warnColor = lim.level === 'danger' ? '#ef4444' : '#f59e0b';
 
         // Pulsing outline around tank body
@@ -2364,7 +2529,7 @@
 
     drawTrenchEnvironment(w, h);
 
-    if (state.phase === 17) {
+    if (state.phase === 17 || state.phase === 18) {
       drawFinalRelayEnvironment(w, h);
       return;
     }
@@ -2541,6 +2706,25 @@
         tankColors[index],
         tankIds[index]
       );
+    }
+
+    if (state.phase === 18) {
+      const flash = 0.45 + 0.55 * Math.abs(Math.sin(state.time * 16));
+      for (let index = 0; index < 3; index++) {
+        const x = (centers[index] + centers[index + 1]) / 2;
+        ctx.save();
+        ctx.globalAlpha = flash;
+        ctx.fillStyle = '#ef4444';
+        ctx.shadowColor = '#ef4444';
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(x, manifoldY, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+      if (state.stabilizationStatus === 'active' && Math.sin(state.time * 17) > 0.96) {
+        drawElectricArc(centers[0], manifoldY - 5, centers[3], manifoldY + 5, '#fca5a5', 18);
+      }
     }
   }
 

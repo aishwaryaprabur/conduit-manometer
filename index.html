@@ -28,6 +28,7 @@
           <button class="phase-tab" id="tab-phase-14" data-phase="14" role="tab" aria-selected="false">PHASE 14</button>
           <button class="phase-tab active" id="tab-phase-15" data-phase="15" role="tab" aria-selected="true">PHASE 15</button>
           <button class="phase-tab" id="tab-phase-17" data-phase="17" role="tab" aria-selected="false">PHASE 17</button>
+          <button class="phase-tab" id="tab-phase-18" data-phase="18" role="tab" aria-selected="false">PHASE 18</button>
         </div>
         <div>
           <h1 id="header-title">MULTIPLE TANK MANAGEMENT</h1>
@@ -143,6 +144,14 @@
               </div>
             </div>
             <button class="hud-btn new-sample-btn" id="btn-reset-multi">↻ RESET 4-TANK SYSTEM</button>
+          </div>
+          <div class="stabilization-box hidden" id="stabilization-box">
+            <div class="indep-row"><span>STABILIZATION CLOCK</span><strong class="blowout-timer" id="stabilization-timer">30.0 s</strong></div>
+            <div class="eq-status-row"><span id="stabilization-status">HOLD ALL FOUR IN SAFE BANDS</span><strong id="stabilization-hold-pct">0%</strong></div>
+            <div class="gauge-bar-track"><div class="gauge-bar-fill bar-green" id="bar-stabilization-hold" style="width: 0%"></div></div>
+            <div class="telemetry-status" id="stabilization-event">Rapid pressure transients active — monitor all four tank limits.</div>
+            <div class="blowout-result" id="stabilization-result">ACTIVE — STABILIZE THE ENTIRE LINKED SYSTEM.</div>
+            <button class="hud-btn new-sample-btn" id="btn-restart-stabilization">↻ RESTART STABILIZATION RUN</button>
           </div>
           <div class="final-relay-box hidden" id="final-relay-box">
             <div class="relay-objective">Match all three adjacent manometer differentials and hold the relay stable for 1.5 seconds.</div>
