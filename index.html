@@ -17,10 +17,11 @@
           <button class="phase-tab" id="tab-phase-3" data-phase="3" role="tab" aria-selected="false">PHASE 03</button>
           <button class="phase-tab" id="tab-phase-4" data-phase="4" role="tab" aria-selected="false">PHASE 04</button>
           <button class="phase-tab" id="tab-phase-5" data-phase="5" role="tab" aria-selected="false">PHASE 05</button>
-          <button class="phase-tab active" id="tab-phase-6" data-phase="6" role="tab" aria-selected="true">PHASE 06</button>
+          <button class="phase-tab" id="tab-phase-6" data-phase="6" role="tab" aria-selected="false">PHASE 06</button>
+          <button class="phase-tab active" id="tab-phase-7" data-phase="7" role="tab" aria-selected="true">PHASE 07</button>
         </div>
         <div>
-          <h1 id="header-title">INDEPENDENT PRESSURE CONTROL</h1>
+          <h1 id="header-title">PRESSURE LIMIT DETECTION</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -94,16 +95,30 @@
           </div>
         </div>
 
-        <!-- Training Objective / Phase 2..6 -->
+        <!-- Training Objective / Phase 2..7 -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 6 // INDEPENDENT TARGETS</span>
-            <span id="drill-progress">CLEARED: 0</span>
+            <span id="drill-title">PHASE 7 // PRESSURE LIMIT DETECTION</span>
+            <span id="drill-progress">65–150 kPa SAFE</span>
           </div>
           <p id="drill-text">
-            Set <strong>Tank A</strong> &amp; <strong>Tank B</strong> independently to match their separate target readings (<code>±1.5 kPa</code>). Hold <code>Shift</code> for fine tuning.
+            Keep each tank within safe pressure limits (<code>65–150 kPa</code>). Warning indicators activate as pressure approaches dangerous levels.
           </p>
-          <div class="indep-box" id="indep-box">
+          <div class="limits-box" id="limits-box">
+            <div class="indep-row">
+              <span>TANK A LIMIT</span>
+              <span class="limit-badge warn" id="limit-a-badge">⚠ HIGH WARNING</span>
+            </div>
+            <div class="indep-row">
+              <span>TANK B LIMIT</span>
+              <span class="limit-badge safe" id="limit-b-badge">✓ SAFE</span>
+            </div>
+            <div class="limit-actions">
+              <button class="hud-btn new-sample-btn" id="btn-test-danger">⚠ TEST OVERPRESSURE</button>
+              <button class="hud-btn new-sample-btn" id="btn-restore-safe">✓ RESTORE SAFE</button>
+            </div>
+          </div>
+          <div class="indep-box hidden" id="indep-box">
             <div class="indep-row">
               <span>TANK A TARGET: <strong id="target-a-val">142.0 kPa</strong></span>
               <span class="target-badge" id="target-a-badge">ADJUST</span>

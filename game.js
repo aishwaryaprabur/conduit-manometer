@@ -27,6 +27,7 @@
   const tabPhase4 = document.getElementById('tab-phase-4');
   const tabPhase5 = document.getElementById('tab-phase-5');
   const tabPhase6 = document.getElementById('tab-phase-6');
+  const tabPhase7 = document.getElementById('tab-phase-7');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -42,6 +43,9 @@
   const targetABadge = document.getElementById('target-a-badge');
   const targetBBadge = document.getElementById('target-b-badge');
   const indepFeedback = document.getElementById('indep-feedback');
+  const limitsBox = document.getElementById('limits-box');
+  const limitABadge = document.getElementById('limit-a-badge');
+  const limitBBadge = document.getElementById('limit-b-badge');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -65,14 +69,18 @@
   const MAX_P = 180;
   const BASE_P = 100;
   const SAFE_DP = 40; // kPa
+  const SAFE_MIN = 65; // kPa
+  const SAFE_MAX = 150; // kPa
+  const WARN_MIN = 50; // kPa
+  const WARN_MAX = 165; // kPa
   const FLUID_FACTOR = 0.65; // cm per kPa (visual & readout calibration)
 
   // Simulation state
   const state = {
-    phase: 6,
-    pA: BASE_P,
+    phase: 7,
+    pA: 156,
     pB: BASE_P,
-    targetPA: BASE_P,
+    targetPA: 156,
     targetPB: BASE_P,
     conduitLinked: true,
     crossFlowRate: 0,
@@ -219,6 +227,32 @@
     }
   }
 
+  function getTankLimitStatus(pressure) {
+    if (pressure > WARN_MAX) {
+      return { level: 'danger', text: '🚨 OVERPRESSURE!' };
+    }
+    if (pressure < WARN_MIN) {
+      return { level: 'danger', text: '🚨 UNDERPRESSURE!' };
+    }
+    if (pressure > SAFE_MAX) {
+      return { level: 'warn', text: '⚠ HIGH WARNING' };
+    }
+    if (pressure < SAFE_MIN) {
+      return { level: 'warn', text: '⚠ LOW WARNING' };
+    }
+    return { level: 'safe', text: '✓ SAFE' };
+  }
+
+  function updateLimitsUI() {
+    if (!limitABadge || !limitBBadge) return;
+    const limA = getTankLimitStatus(state.pA);
+    const limB = getTankLimitStatus(state.pB);
+    limitABadge.textContent = limA.text;
+    limitABadge.className = `limit-badge ${limA.level}`;
+    limitBBadge.textContent = limB.text;
+    limitBBadge.className = `limit-badge ${limB.level}`;
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -227,18 +261,21 @@
     tabPhase4.classList.toggle('active', phaseNum === 4);
     tabPhase5.classList.toggle('active', phaseNum === 5);
     tabPhase6.classList.toggle('active', phaseNum === 6);
+    tabPhase7.classList.toggle('active', phaseNum === 7);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
     tabPhase4.setAttribute('aria-selected', String(phaseNum === 4));
     tabPhase5.setAttribute('aria-selected', String(phaseNum === 5));
     tabPhase6.setAttribute('aria-selected', String(phaseNum === 6));
+    tabPhase7.setAttribute('aria-selected', String(phaseNum === 7));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
     equalizeBox.classList.toggle('hidden', phaseNum !== 4);
     dualTankBox.classList.toggle('hidden', phaseNum !== 5);
     indepBox.classList.toggle('hidden', phaseNum !== 6);
+    limitsBox.classList.toggle('hidden', phaseNum !== 7);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -282,7 +319,7 @@
         '<strong>Tank A</strong> &amp; <strong>Tank B</strong> are linked by a <strong>Plasma Conduit</strong>. Pump or vent one tank and watch pressure transfer into the other!';
       state.targetPA = 135;
       state.targetPB = 95;
-    } else {
+    } else if (phaseNum === 6) {
       headerTitle.textContent = 'INDEPENDENT PRESSURE CONTROL';
       drillTitle.textContent = 'PHASE 6 // INDEPENDENT TARGETS';
       drillProgress.textContent = `CLEARED: ${state.indepClearedCount}`;
@@ -290,6 +327,14 @@
         'Set <strong>Tank A</strong> &amp; <strong>Tank B</strong> independently to match their separate target readings (<code>±1.5 kPa</code>). Hold <code>Shift</code> for fine tuning.';
       generateIndependentTargets();
       equalizePressures();
+    } else {
+      headerTitle.textContent = 'PRESSURE LIMIT DETECTION';
+      drillTitle.textContent = 'PHASE 7 // PRESSURE LIMIT DETECTION';
+      drillProgress.textContent = '65–150 kPa SAFE';
+      drillText.innerHTML =
+        'Keep each tank within safe pressure limits (<code>65–150 kPa</code>). Warning indicators activate as pressure approaches dangerous levels.';
+      state.targetPA = 156;
+      state.targetPB = BASE_P;
     }
   }
 
@@ -355,7 +400,13 @@
   tabPhase4.addEventListener('click', () => setPhase(4));
   tabPhase5.addEventListener('click', () => setPhase(5));
   tabPhase6.addEventListener('click', () => setPhase(6));
+  tabPhase7.addEventListener('click', () => setPhase(7));
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
+  document.getElementById('btn-test-danger').addEventListener('click', () => {
+    state.targetPA = 172;
+    state.targetPB = 46;
+  });
+  document.getElementById('btn-restore-safe').addEventListener('click', equalizePressures);
   btnToggleLink.addEventListener('click', () => {
     state.conduitLinked = !state.conduitLinked;
     btnToggleLink.textContent = state.conduitLinked
@@ -640,6 +691,8 @@
       updateEqualizationUI(absDp);
     } else if (state.phase === 6) {
       updateIndependentUI();
+    } else if (state.phase === 7) {
+      updateLimitsUI();
     }
   }
 
@@ -883,6 +936,56 @@
       ctx.font = 'bold 9.5px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
+    }
+
+    // Phase 7: Safe pressure limit lines and warning/danger indicators
+    if (state.phase === 7) {
+      const maxRatio = (SAFE_MAX - MIN_P) / (MAX_P - MIN_P);
+      const minRatio = (SAFE_MIN - MIN_P) / (MAX_P - MIN_P);
+      const maxY = sgY + sgH - sgH * maxRatio;
+      const minY = sgY + sgH - sgH * minRatio;
+
+      ctx.save();
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.85)';
+      ctx.lineWidth = 1.5;
+      ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(sgX - 6, maxY);
+      ctx.lineTo(sgX + sgW + 6, maxY);
+      ctx.moveTo(sgX - 6, minY);
+      ctx.lineTo(sgX + sgW + 6, minY);
+      ctx.stroke();
+      ctx.restore();
+
+      const lim = getTankLimitStatus(pressure);
+      if (lim.level !== 'safe') {
+        const pulse = 0.55 + 0.45 * Math.sin(state.time * 8);
+        const warnColor = lim.level === 'danger' ? '#ef4444' : '#f59e0b';
+
+        // Pulsing outline around tank body
+        ctx.save();
+        ctx.strokeStyle = warnColor;
+        ctx.globalAlpha = pulse;
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.roundRect(x - 3, y - 3, w + 6, h + 6, 20);
+        ctx.stroke();
+        ctx.restore();
+
+        // Warning beacon above tank
+        ctx.fillStyle = lim.level === 'danger' ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.2)';
+        ctx.strokeStyle = warnColor;
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        ctx.roundRect(x - 8, y - 32, w + 16, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.fillStyle = lim.level === 'danger' ? '#fca5a5' : '#fde68a';
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(lim.text, x + w / 2, y - 18);
+      }
     }
 
     // Record tank bounds for mouse-wheel interaction
