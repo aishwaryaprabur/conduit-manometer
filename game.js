@@ -15,8 +15,14 @@
   const barStability = document.getElementById('bar-stability');
   const statusPill = document.getElementById('conduit-status-pill');
   const statusText = document.getElementById('conduit-status-text');
+  const drillTitle = document.getElementById('drill-title');
   const drillProgress = document.getElementById('drill-progress');
   const drillText = document.getElementById('drill-text');
+  const identifyBox = document.getElementById('identify-box');
+  const identifyFeedback = document.getElementById('identify-feedback');
+  const headerTitle = document.getElementById('header-title');
+  const tabPhase1 = document.getElementById('tab-phase-1');
+  const tabPhase2 = document.getElementById('tab-phase-2');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   // Simulation constants
@@ -28,12 +34,13 @@
 
   // Simulation state
   const state = {
-    pA: BASE_P,
-    pB: BASE_P,
-    targetPA: BASE_P,
-    targetPB: BASE_P,
+    phase: 2,
+    pA: 130,
+    pB: 100,
+    targetPA: 130,
+    targetPB: 100,
     // Damped spring physics for manometer fluid displacement (cm)
-    dh: 0,
+    dh: 30 * FLUID_FACTOR,
     dhVel: 0,
     time: 0,
     drillStep: 1,
@@ -77,7 +84,79 @@
   function equalizePressures() {
     state.targetPA = BASE_P;
     state.targetPB = BASE_P;
+    identifyFeedback.textContent = '';
+    identifyFeedback.className = 'identify-feedback';
   }
+
+  function setPhase(phaseNum) {
+    state.phase = phaseNum;
+    tabPhase1.classList.toggle('active', phaseNum === 1);
+    tabPhase2.classList.toggle('active', phaseNum === 2);
+    tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
+    tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
+
+    if (phaseNum === 1) {
+      headerTitle.textContent = 'BASIC MANOMETER TRAINING';
+      drillTitle.textContent = 'TRAINING DRILL';
+      state.drillStep = 1;
+      drillProgress.textContent = 'STEP 1 / 3';
+      drillText.textContent =
+        'Observe the U-Tube Manometer at equilibrium (ΔP = 0 kPa). Pump Tank A to +20 kPa above Tank B.';
+      identifyBox.classList.add('hidden');
+      equalizePressures();
+    } else {
+      headerTitle.textContent = 'MANOMETER INTRODUCTION';
+      drillTitle.textContent = 'PHASE 2 // IDENTIFY UNEQUAL PRESSURE';
+      drillProgress.textContent = 'LIVE DEMO';
+      drillText.innerHTML =
+        'Notice the two liquid columns are at different heights. The <strong>lower</strong> column indicates the <strong>higher</strong> pressure side.';
+      identifyBox.classList.remove('hidden');
+      state.targetPA = 130;
+      state.targetPB = 100;
+      identifyFeedback.textContent = '';
+      identifyFeedback.className = 'identify-feedback';
+    }
+  }
+
+  function generateUnequalSample() {
+    const presets = [
+      [135, 95],
+      [90, 130],
+      [145, 110],
+      [85, 120],
+      [100, 100]
+    ];
+    const pick = presets[Math.floor(Math.random() * presets.length)];
+    state.targetPA = pick[0];
+    state.targetPB = pick[1];
+    identifyFeedback.textContent = '';
+    identifyFeedback.className = 'identify-feedback';
+  }
+
+  function checkIdentification(guess) {
+    const dp = state.targetPA - state.targetPB;
+    const actual = Math.abs(dp) < 2 ? 'EQ' : dp > 0 ? 'A' : 'B';
+    if (guess === actual) {
+      identifyFeedback.className = 'identify-feedback correct';
+      if (actual === 'A') {
+        identifyFeedback.textContent = '✓ Correct! Left column is lower → Tank A has higher pressure.';
+      } else if (actual === 'B') {
+        identifyFeedback.textContent = '✓ Correct! Right column is lower → Tank B has higher pressure.';
+      } else {
+        identifyFeedback.textContent = '✓ Correct! Both columns are level → Pressures are equal.';
+      }
+    } else {
+      identifyFeedback.className = 'identify-feedback wrong';
+      identifyFeedback.textContent = '✗ Look at the columns: the LOWER liquid level marks the HIGHER pressure.';
+    }
+  }
+
+  tabPhase1.addEventListener('click', () => setPhase(1));
+  tabPhase2.addEventListener('click', () => setPhase(2));
+  document.getElementById('btn-new-sample').addEventListener('click', generateUnequalSample);
+  document.querySelectorAll('.id-btn').forEach((btn) => {
+    btn.addEventListener('click', () => checkIdentification(btn.dataset.guess));
+  });
 
   // Bind HUD buttons
   document.querySelectorAll('.ctrl-btn').forEach((btn) => {
@@ -167,21 +246,23 @@
     }
 
     // Update Phase 1 Training Drill progression
-    if (state.drillStep === 1 && dp >= 18) {
-      state.drillStep = 2;
-      drillProgress.textContent = 'STEP 2 / 3';
-      drillText.textContent =
-        'Good! Notice the left fluid column pushed down. Now pump Tank B to reverse the differential (ΔP ≤ −15 kPa).';
-    } else if (state.drillStep === 2 && dp <= -15) {
-      state.drillStep = 3;
-      drillProgress.textContent = 'STEP 3 / 3';
-      drillText.textContent =
-        'Excellent! Now equalize both tanks (ΔP ≈ 0 kPa) to stabilize the Plasma Conduits for Phase 1 sign-off.';
-    } else if (state.drillStep === 3 && absDp <= 2.0) {
-      state.drillStep = 4;
-      drillProgress.textContent = 'COMPLETE';
-      drillText.textContent =
-        'Phase 1 Complete! Manometer calibrated & Plasma Conduits nominal. Feel free to continue experimenting.';
+    if (state.phase === 1) {
+      if (state.drillStep === 1 && dp >= 18) {
+        state.drillStep = 2;
+        drillProgress.textContent = 'STEP 2 / 3';
+        drillText.textContent =
+          'Good! Notice the left fluid column pushed down. Now pump Tank B to reverse the differential (ΔP ≤ −15 kPa).';
+      } else if (state.drillStep === 2 && dp <= -15) {
+        state.drillStep = 3;
+        drillProgress.textContent = 'STEP 3 / 3';
+        drillText.textContent =
+          'Excellent! Now equalize both tanks (ΔP ≈ 0 kPa) to stabilize the Plasma Conduits for Phase 1 sign-off.';
+      } else if (state.drillStep === 3 && absDp <= 2.0) {
+        state.drillStep = 4;
+        drillProgress.textContent = 'COMPLETE';
+        drillText.textContent =
+          'Phase 1 Complete! Manometer calibrated & Plasma Conduits nominal. Feel free to continue experimenting.';
+      }
     }
   }
 
@@ -551,6 +632,82 @@
     ctx.moveTo(rightX - 6, topY + 6);
     ctx.lineTo(rightX - 6, bottomY);
     ctx.stroke();
+
+    // Phase 2: Visual teaching overlays for identifying unequal pressure
+    if (state.phase === 2) {
+      // Dashed 0 cm equilibrium baseline across both legs
+      ctx.save();
+      ctx.setLineDash([4, 4]);
+      ctx.strokeStyle = 'rgba(148, 163, 184, 0.55)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(leftX - 24, midLevelY);
+      ctx.lineTo(rightX + 24, midLevelY);
+      ctx.stroke();
+      ctx.restore();
+
+      const absDh = Math.abs(dh);
+      const isEqual = absDh < 1.2;
+
+      // Status banner above U-tube
+      const bannerText = isEqual
+        ? 'EQUAL PRESSURE (Pₐ = P_b)'
+        : dh > 0
+          ? 'UNEQUAL PRESSURE: Pₐ > P_b'
+          : 'UNEQUAL PRESSURE: P_b > Pₐ';
+      const bannerColor = isEqual ? '#10b981' : '#f59e0b';
+
+      ctx.fillStyle = isEqual ? 'rgba(16, 185, 129, 0.14)' : 'rgba(245, 158, 11, 0.15)';
+      ctx.strokeStyle = bannerColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 108, topY - 56, 216, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = bannerColor;
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(bannerText, cx, topY - 41);
+
+      if (!isEqual) {
+        // Δh vertical bracket on the right side of the U-tube
+        const bracketX = rightX + 28;
+        const yMin = Math.min(leftFluidY, rightFluidY);
+        const yMax = Math.max(leftFluidY, rightFluidY);
+
+        ctx.strokeStyle = '#fbbf24';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath();
+        // Horizontal extension lines from both menisci
+        ctx.moveTo(leftX + 12, leftFluidY);
+        ctx.lineTo(bracketX + 4, leftFluidY);
+        ctx.moveTo(rightX + 12, rightFluidY);
+        ctx.lineTo(bracketX + 4, rightFluidY);
+        // Vertical bracket bar
+        ctx.moveTo(bracketX, yMin);
+        ctx.lineTo(bracketX, yMax);
+        ctx.stroke();
+
+        ctx.fillStyle = '#fde68a';
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'left';
+        ctx.fillText(`Δh=${absDh.toFixed(1)}cm`, bracketX + 6, (yMin + yMax) / 2 + 3);
+
+        // Callout arrows showing higher pressure pushes down
+        const highX = dh > 0 ? leftX : rightX;
+        const highY = dh > 0 ? leftFluidY : rightFluidY;
+        const lowX = dh > 0 ? rightX : leftX;
+        const lowY = dh > 0 ? rightFluidY : leftFluidY;
+
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#f59e0b';
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.fillText('▼ HIGHER P', highX, highY - 12);
+        ctx.fillStyle = '#38bdf8';
+        ctx.fillText('▲ LOWER P', lowX, lowY - 12);
+      }
+    }
   }
 
   function render() {

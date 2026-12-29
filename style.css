@@ -54,16 +54,37 @@ html, body {
   gap: 12px;
 }
 
-.phase-badge {
-  background: rgba(34, 211, 238, 0.14);
-  color: var(--cyan);
-  border: 1px solid rgba(34, 211, 238, 0.45);
+.phase-switcher {
+  display: flex;
+  gap: 4px;
+  background: #090e14;
+  padding: 3px;
+  border-radius: 5px;
+  border: 1px solid var(--panel-border);
+}
+
+.phase-tab {
+  background: transparent;
+  color: var(--text-muted);
+  border: none;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 700;
-  padding: 4px 8px;
-  border-radius: 4px;
-  letter-spacing: 0.08em;
+  padding: 4px 9px;
+  border-radius: 3px;
+  cursor: pointer;
+  letter-spacing: 0.06em;
+  transition: background 0.15s, color 0.15s;
+}
+
+.phase-tab:hover {
+  color: var(--text-main);
+}
+
+.phase-tab.active {
+  background: rgba(34, 211, 238, 0.18);
+  color: var(--cyan);
+  box-shadow: inset 0 0 0 1px rgba(34, 211, 238, 0.45);
 }
 
 .hud-title-group h1 {
@@ -339,6 +360,70 @@ html, body {
   font-size: 12px;
   line-height: 1.45;
   color: #dbeafe;
+}
+
+.identify-box {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.identify-box.hidden {
+  display: none;
+}
+
+.identify-prompt {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #cbd5e1;
+}
+
+.identify-actions {
+  display: grid;
+  grid-template-columns: 1fr 0.7fr 1fr;
+  gap: 5px;
+}
+
+.id-btn {
+  background: #12202d;
+  color: #e2effa;
+  border: 1px solid #2b4257;
+  border-radius: 3px;
+  padding: 5px 4px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background 0.12s, border-color 0.12s;
+}
+
+.id-btn:hover {
+  background: #1b2f42;
+  border-color: var(--cyan);
+}
+
+.identify-feedback {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  min-height: 15px;
+  color: var(--text-muted);
+}
+
+.identify-feedback.correct {
+  color: var(--green);
+}
+
+.identify-feedback.wrong {
+  color: var(--amber);
+}
+
+.new-sample-btn {
+  width: 100%;
+  padding: 5px 8px;
+  font-size: 10.5px;
 }
 
 /* Instructions Panel */

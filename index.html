@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Phase 1: Basic Manometer Training — Substation Relay Trench</title>
+  <title>Manometer Training — Substation Relay Trench</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
@@ -11,9 +11,12 @@
     <!-- Top HUD Bar -->
     <header class="hud-top">
       <div class="hud-title-group">
-        <span class="phase-badge">PHASE 01</span>
+        <div class="phase-switcher" role="tablist" aria-label="Training Phases">
+          <button class="phase-tab" id="tab-phase-1" data-phase="1" role="tab" aria-selected="false">PHASE 01</button>
+          <button class="phase-tab active" id="tab-phase-2" data-phase="2" role="tab" aria-selected="true">PHASE 02</button>
+        </div>
         <div>
-          <h1>BASIC MANOMETER TRAINING</h1>
+          <h1 id="header-title">MANOMETER INTRODUCTION</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -87,15 +90,26 @@
           </div>
         </div>
 
-        <!-- Training Objective -->
-        <div class="objective-box">
+        <!-- Training Objective / Phase 2 Identification -->
+        <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span>TRAINING DRILL</span>
-            <span id="drill-progress">STEP 1 / 3</span>
+            <span id="drill-title">PHASE 2 // IDENTIFY UNEQUAL PRESSURE</span>
+            <span id="drill-progress">LIVE DEMO</span>
           </div>
           <p id="drill-text">
-            Observe the U-Tube Manometer at equilibrium (ΔP = 0 kPa). Pump Tank A to +20 kPa above Tank B.
+            Notice the two liquid columns are at different heights. The <strong>lower</strong> column indicates the
+            <strong>higher</strong> pressure side.
           </p>
+          <div class="identify-box" id="identify-box">
+            <div class="identify-prompt">Which side has HIGHER pressure right now?</div>
+            <div class="identify-actions">
+              <button class="id-btn" data-guess="A">TANK A (LEFT)</button>
+              <button class="id-btn" data-guess="EQ">EQUAL</button>
+              <button class="id-btn" data-guess="B">TANK B (RIGHT)</button>
+            </div>
+            <div class="identify-feedback" id="identify-feedback"></div>
+            <button class="hud-btn new-sample-btn" id="btn-new-sample">↻ NEW UNEQUAL SAMPLE</button>
+          </div>
         </div>
       </aside>
 
@@ -103,30 +117,30 @@
       <aside class="hud-panel instructions-panel" id="instructions-panel" aria-label="Basic Instructions">
         <div class="panel-header">
           <span class="panel-dot dot-amber"></span>
-          <h2>BASIC INSTRUCTIONS</h2>
+          <h2 id="instructions-title">MANOMETER GUIDE</h2>
           <button id="btn-close-instructions" class="close-btn" aria-label="Close instructions">×</button>
         </div>
         <div class="instructions-body">
           <p>
-            Welcome to the <strong>Substation Relay Trench</strong>. Your role is to monitor and balance the
-            <strong>Plasma Conduits</strong> using the <strong>U-Tube Manometer</strong>.
+            The <strong>U-Shaped Manometer</strong> compares pressure between <strong>Tank A</strong> and
+            <strong>Tank B</strong> using two connected liquid columns.
           </p>
           <ul>
             <li>
-              <strong>How the U-Tube Works:</strong> The fluid column shifts away from the higher-pressure tank.
-              Height difference follows <code>ΔP = ρ·g·Δh</code>.
+              <strong>Identifying Unequal Pressure:</strong> When pressures differ, the liquid columns sit at
+              <strong>different heights</strong> (<code>Δh ≠ 0</code>).
             </li>
             <li>
-              <strong>Controls:</strong> Use <code>+ PUMP</code> / <code>− VENT</code> buttons in the Pressure
-              Indicators panel (or click the valves directly on Tanks A &amp; B) to adjust tank pressure.
+              <strong>Which Side is Higher?</strong> Higher gas pressure pushes down harder—so the tank connected to the
+              <strong>lower liquid column</strong> has the <strong>higher pressure</strong>.
             </li>
             <li>
-              <strong>Keyboard Shortcuts:</strong> <code>Q / A</code> adjusts Tank A; <code>E / D</code> adjusts Tank B;
-              <code>R</code> equalizes both tanks.
+              <strong>Equal Pressure:</strong> When both columns align with the dashed <code>0 cm</code> baseline,
+              pressures are equal (<code>Pₐ = P_b</code>).
             </li>
             <li>
-              <strong>Plasma Conduits:</strong> Keep differential pressure within safe limits (<code>|ΔP| ≤ 40 kPa</code>)
-              to prevent conduit destabilization.
+              <strong>Controls:</strong> Use <code>+ PUMP</code> / <code>− VENT</code>, click tank valves, or press
+              <code>Q/A</code> (Tank A), <code>E/D</code> (Tank B), <code>R</code> (Equalize).
             </li>
           </ul>
         </div>
