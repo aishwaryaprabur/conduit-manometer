@@ -30,6 +30,7 @@
           <button class="phase-tab" id="tab-phase-17" data-phase="17" role="tab" aria-selected="false">PHASE 17</button>
           <button class="phase-tab" id="tab-phase-18" data-phase="18" role="tab" aria-selected="false">PHASE 18</button>
           <button class="phase-tab" id="tab-phase-19" data-phase="19" role="tab" aria-selected="false">PHASE 19</button>
+          <button class="phase-tab" id="tab-phase-20" data-phase="20" role="tab" aria-selected="false" aria-disabled="true" disabled>PHASE 20</button>
         </div>
         <div>
           <h1 id="header-title">MULTIPLE TANK MANAGEMENT</h1>
@@ -54,6 +55,22 @@
     <!-- Main Workspace: 2D Trench Canvas + Side Interface -->
     <main class="trench-viewport">
       <canvas id="trench-canvas" aria-label="2D Substation Relay Trench with Linked Pressure Tanks, U-Tube Manometer, and Plasma Conduits"></canvas>
+
+      <section class="completion-screen hidden" id="completion-screen" role="dialog" aria-modal="true" aria-labelledby="completion-title" aria-live="polite">
+        <div class="completion-card">
+          <div class="completion-emblem" aria-hidden="true">✓</div>
+          <p class="completion-eyebrow">SECTOR 4 // SUBSTATION RESTORED</p>
+          <h2 id="completion-title">MISSION COMPLETE</h2>
+          <p class="completion-copy">All linked pressure tanks are stabilized. The relay is online and the substation is secure.</p>
+          <div class="completion-stats">
+            <div class="completion-stat"><span>FINAL SCORE</span><strong id="completion-score">3,000</strong></div>
+            <div class="completion-stat"><span>COMPLETION TIME</span><strong id="completion-time">0.0 s</strong></div>
+            <div class="completion-stat"><span>RATING</span><strong id="completion-grade">S-RANK</strong></div>
+          </div>
+          <div class="completion-readings" id="completion-readings">A 120.0 · B 90.0 · C 120.0 · D 90.0 kPa</div>
+          <button class="hud-btn completion-restart-btn" id="btn-restart-game">↻ RESTART FINAL MISSION</button>
+        </div>
+      </section>
 
       <!-- Floating Player Interface: Pressure Indicators -->
       <aside class="hud-panel pressure-panel" aria-label="Pressure Indicators">

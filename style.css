@@ -193,6 +193,130 @@ html, body {
   cursor: crosshair;
 }
 
+.completion-screen {
+  position: absolute;
+  inset: 0;
+  z-index: 8;
+  display: grid;
+  place-items: center;
+  padding: 20px;
+  background: radial-gradient(ellipse at center, rgba(5, 18, 24, 0.72), rgba(4, 9, 14, 0.92));
+  backdrop-filter: blur(5px);
+}
+
+.completion-screen.hidden {
+  display: none;
+}
+
+.completion-card {
+  width: min(560px, 100%);
+  padding: clamp(24px, 5vw, 42px);
+  text-align: center;
+  background: linear-gradient(155deg, rgba(16, 34, 43, 0.98), rgba(8, 17, 25, 0.98));
+  border: 1px solid rgba(52, 211, 153, 0.55);
+  border-radius: 12px;
+  box-shadow: 0 0 55px rgba(16, 185, 129, 0.2), 0 24px 80px rgba(0, 0, 0, 0.65);
+}
+
+.completion-emblem {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  margin: 0 auto 15px;
+  border: 2px solid #34d399;
+  border-radius: 50%;
+  color: #a7f3d0;
+  font: 700 34px var(--font-sans);
+  text-shadow: 0 0 18px rgba(52, 211, 153, 0.8);
+  box-shadow: 0 0 28px rgba(16, 185, 129, 0.25), inset 0 0 18px rgba(16, 185, 129, 0.12);
+}
+
+.completion-eyebrow {
+  color: #34d399;
+  font: 700 11px var(--font-mono);
+  letter-spacing: 0.18em;
+}
+
+.completion-card h2 {
+  margin: 8px 0 10px;
+  color: #f0fdf4;
+  font-size: clamp(25px, 5vw, 38px);
+  letter-spacing: 0.06em;
+}
+
+.completion-copy {
+  max-width: 420px;
+  margin: 0 auto 24px;
+  color: #b7c8d6;
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+.completion-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.completion-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px 8px;
+  background: rgba(5, 12, 18, 0.8);
+  border: 1px solid #263d4b;
+  border-radius: 6px;
+}
+
+.completion-stat span {
+  color: var(--text-muted);
+  font: 700 9px var(--font-mono);
+  letter-spacing: 0.07em;
+}
+
+.completion-stat strong {
+  color: #e6fff4;
+  font: 700 clamp(16px, 3vw, 23px) var(--font-mono);
+}
+
+#completion-score,
+#completion-grade {
+  color: #34d399;
+}
+
+.completion-readings {
+  margin: 14px 0 20px;
+  color: #93aabd;
+  font: 600 11px var(--font-mono);
+  letter-spacing: 0.03em;
+}
+
+.completion-restart-btn {
+  width: min(280px, 100%);
+  padding: 11px 16px;
+  border-color: rgba(52, 211, 153, 0.6);
+  color: #d1fae5;
+}
+
+.phase-complete .pressure-panel,
+.phase-complete .instructions-panel {
+  display: none;
+}
+
+@media (max-width: 480px) {
+  .completion-stats {
+    grid-template-columns: 1fr;
+  }
+
+  .completion-stat {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+  }
+}
+
 /* Floating HUD Panels */
 .hud-panel {
   position: absolute;

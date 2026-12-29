@@ -40,6 +40,12 @@
   const tabPhase17 = document.getElementById('tab-phase-17');
   const tabPhase18 = document.getElementById('tab-phase-18');
   const tabPhase19 = document.getElementById('tab-phase-19');
+  const tabPhase20 = document.getElementById('tab-phase-20');
+  const completionScreen = document.getElementById('completion-screen');
+  const completionScoreEl = document.getElementById('completion-score');
+  const completionTimeEl = document.getElementById('completion-time');
+  const completionGradeEl = document.getElementById('completion-grade');
+  const completionReadingsEl = document.getElementById('completion-readings');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -235,6 +241,8 @@
     finalMissionHold: 0,
     finalMissionStatus: 'active',
     finalMissionReason: '',
+    finalMissionCompletionTime: 0,
+    finalMissionScore: 0,
     finalMissionTargets: [
       [98, 98, 130, 95],
       [120, 90, 120, 95],
@@ -860,6 +868,10 @@
     state.finalMissionHold = 0;
     state.finalMissionStatus = 'active';
     state.finalMissionReason = '';
+    state.finalMissionCompletionTime = 0;
+    state.finalMissionScore = 0;
+    tabPhase20.disabled = true;
+    tabPhase20.setAttribute('aria-disabled', 'true');
     state.fogDensity = 0.08;
     state.finalMissionSurgePhase = 'nominal';
     state.finalMissionSurgeTimer = 2.8;
@@ -1028,8 +1040,10 @@
   }
 
   function setPhase(phaseNum) {
+    if (phaseNum === 20 && state.finalMissionStatus !== 'win') return;
     state.phase = phaseNum;
     document.body.classList.toggle('phase-final', phaseNum >= 17);
+    document.body.classList.toggle('phase-complete', phaseNum === 20);
     headerSubtitle.textContent = 'SECTOR 4 // SUBSTATION RELAY TRENCH';
     tabPhase1.classList.toggle('active', phaseNum === 1);
     tabPhase2.classList.toggle('active', phaseNum === 2);
@@ -1049,6 +1063,7 @@
     tabPhase17.classList.toggle('active', phaseNum === 17);
     tabPhase18.classList.toggle('active', phaseNum === 18);
     tabPhase19.classList.toggle('active', phaseNum === 19);
+    tabPhase20.classList.toggle('active', phaseNum === 20);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -1067,6 +1082,7 @@
     tabPhase17.setAttribute('aria-selected', String(phaseNum === 17));
     tabPhase18.setAttribute('aria-selected', String(phaseNum === 18));
     tabPhase19.setAttribute('aria-selected', String(phaseNum === 19));
+    tabPhase20.setAttribute('aria-selected', String(phaseNum === 20));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -1084,6 +1100,7 @@
     multitankBox.classList.toggle('hidden', phaseNum !== 15 && phaseNum !== 18 && phaseNum !== 19);
     stabilizationBox.classList.toggle('hidden', phaseNum !== 18);
     finalMissionBox.classList.toggle('hidden', phaseNum !== 19);
+    completionScreen.classList.toggle('hidden', phaseNum !== 20);
     document.getElementById('btn-reset-multi').classList.toggle('hidden', phaseNum === 18 || phaseNum === 19);
     finalRelayBox.classList.toggle('hidden', phaseNum !== 17);
 
@@ -1215,6 +1232,19 @@
       drillText.innerHTML =
         'Complete three pressure-equalization stages across the four-tank relay. Rising fog obscures canvas targets while voltage surges lock one tank valve at a time. Keep every reading in range and finish before the 80-second timer expires.';
       startFinalMission();
+    } else if (phaseNum === 20) {
+      headerTitle.textContent = 'RELAY RESTORED';
+      headerSubtitle.textContent = 'SECTOR 4 // MISSION COMPLETE';
+      drillTitle.textContent = 'PHASE 20 // VICTORY';
+      drillProgress.textContent = `SCORE ${state.finalMissionScore.toLocaleString()}`;
+      drillText.textContent = 'All relay loops are stable. The substation is restored and secured.';
+      completionScoreEl.textContent = state.finalMissionScore.toLocaleString();
+      completionTimeEl.textContent = `${state.finalMissionCompletionTime.toFixed(1)} s`;
+      completionGradeEl.textContent = state.finalMissionScore >= 2000
+        ? 'S-RANK'
+        : state.finalMissionScore >= 1500 ? 'A-RANK' : 'B-RANK';
+      completionReadingsEl.textContent =
+        `A ${state.pA.toFixed(1)} · B ${state.pB.toFixed(1)} · C ${state.pC.toFixed(1)} · D ${state.pD.toFixed(1)} kPa`;
     }
     document.querySelector('.phase-switcher .phase-tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     updateHUDLockouts();
@@ -1294,10 +1324,12 @@
   tabPhase17.addEventListener('click', () => setPhase(17));
   tabPhase18.addEventListener('click', () => setPhase(18));
   tabPhase19.addEventListener('click', () => setPhase(19));
+  tabPhase20.addEventListener('click', () => setPhase(20));
   document.getElementById('btn-reset-multi').addEventListener('click', startMultiTankPhase);
   document.getElementById('btn-restart-relay').addEventListener('click', startFinalRelay);
   document.getElementById('btn-restart-stabilization').addEventListener('click', startStabilizationChallenge);
   document.getElementById('btn-restart-final-mission').addEventListener('click', startFinalMission);
+  document.getElementById('btn-restart-game').addEventListener('click', () => setPhase(19));
   document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
@@ -1668,6 +1700,14 @@
               } else {
                 state.finalMissionStatus = 'win';
                 state.finalMissionEventText = 'Fog and voltage surges contained — final relay secured.';
+                state.finalMissionCompletionTime = 80 - state.finalMissionTime;
+                state.finalMissionScore = Math.max(
+                  100,
+                  Math.round(3000 - state.finalMissionCompletionTime * 25)
+                );
+                tabPhase20.disabled = false;
+                tabPhase20.setAttribute('aria-disabled', 'false');
+                setPhase(20);
               }
             }
           } else {
@@ -1926,7 +1966,7 @@
 
   function updateHUD() {
     const dp = state.pA - state.pB;
-    const stabilizationSafeCount = state.phase === 18 || state.phase === 19
+    const stabilizationSafeCount = state.phase === 18 || state.phase === 19 || state.phase === 20
       ? Object.entries(MULTI_RANGES).filter(([id, [minRange, maxRange]]) => {
           const pressure = { A: state.pA, B: state.pB, C: state.pC, D: state.pD }[id];
           return pressure >= minRange && pressure <= maxRange;
@@ -1939,7 +1979,7 @@
           Math.abs(state.pC - state.pD - FINAL_RELAY_TARGETS[2])
         )
       : Math.abs(dp);
-    const stability = state.phase === 18 || state.phase === 19
+    const stability = state.phase === 18 || state.phase === 19 || state.phase === 20
       ? stabilizationSafeCount * 25
       : clamp(Math.round(100 - Math.max(0, stabilityDp - 10) * 1.8), 10, 100);
     const stableThreshold = state.phase === 17 ? 10 : 25;
@@ -1957,14 +1997,14 @@
     statusPill.classList.remove('caution', 'critical');
     barStability.classList.remove('bar-green', 'bar-amber', 'bar-red');
 
-    if ((state.phase === 18 || state.phase === 19) && stabilizationSafeCount === 4) {
+    if ((state.phase === 18 || state.phase === 19 || state.phase === 20) && stabilizationSafeCount === 4) {
       statusText.textContent = 'STABLE';
       barStability.classList.add('bar-green');
-    } else if ((state.phase === 18 || state.phase === 19) && stabilizationSafeCount >= 2) {
+    } else if ((state.phase === 18 || state.phase === 19 || state.phase === 20) && stabilizationSafeCount >= 2) {
       statusText.textContent = 'CAUTION';
       statusPill.classList.add('caution');
       barStability.classList.add('bar-amber');
-    } else if (state.phase === 18 || state.phase === 19) {
+    } else if (state.phase === 18 || state.phase === 19 || state.phase === 20) {
       statusText.textContent = 'CRITICAL';
       statusPill.classList.add('critical');
       barStability.classList.add('bar-red');
@@ -2776,7 +2816,7 @@
 
     drawTrenchEnvironment(w, h);
 
-    if (state.phase === 17 || state.phase === 18 || state.phase === 19) {
+    if (state.phase === 17 || state.phase === 18 || state.phase === 19 || state.phase === 20) {
       drawFinalRelayEnvironment(w, h);
       return;
     }
