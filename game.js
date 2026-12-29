@@ -30,6 +30,7 @@
   const tabPhase7 = document.getElementById('tab-phase-7');
   const tabPhase8 = document.getElementById('tab-phase-8');
   const tabPhase9 = document.getElementById('tab-phase-9');
+  const tabPhase10 = document.getElementById('tab-phase-10');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -57,6 +58,14 @@
   const fogVisPct = document.getElementById('fog-vis-pct');
   const barFogVis = document.getElementById('bar-fog-vis');
   const fogStatusText = document.getElementById('fog-status-text');
+  const trackingBox = document.getElementById('tracking-box');
+  const trackATgt = document.getElementById('track-a-tgt');
+  const trackBTgt = document.getElementById('track-b-tgt');
+  const trackABadge = document.getElementById('track-a-badge');
+  const trackBBadge = document.getElementById('track-b-badge');
+  const trackHoldLabel = document.getElementById('track-hold-label');
+  const trackHoldPct = document.getElementById('track-hold-pct');
+  const barTrackHold = document.getElementById('bar-track-hold');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -88,7 +97,7 @@
 
   // Simulation state
   const state = {
-    phase: 9,
+    phase: 10,
     pA: BASE_P,
     pB: BASE_P,
     targetPA: BASE_P,
@@ -103,8 +112,11 @@
     blowoutHold: 0,
     blowoutStatus: 'active',
     blowoutReason: '',
-    fogDensity: 0.08,
+    fogDensity: 0.45,
     fogClouds: [],
+    trackStage: 0,
+    trackHold: 0,
+    trackComplete: false,
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -344,6 +356,60 @@
     }
   }
 
+  const TRACKING_STAGES = [
+    [138, 82],
+    [72, 146],
+    [128, 128]
+  ];
+
+  function startTrackingDrill() {
+    state.trackStage = 0;
+    state.trackHold = 0;
+    state.trackComplete = false;
+    state.fogDensity = 0.45;
+    state.indepTargetA = TRACKING_STAGES[0][0];
+    state.indepTargetB = TRACKING_STAGES[0][1];
+    state.targetPA = BASE_P;
+    state.targetPB = BASE_P;
+    updateTrackingUI();
+  }
+
+  function getTrackingGuide(current, target) {
+    const diff = target - current;
+    if (Math.abs(diff) <= 2.0) {
+      return { cls: 'ok', text: '✓ ON TARGET', color: '#10b981' };
+    }
+    if (diff > 0) {
+      return { cls: 'low', text: '▲ PUMP UP', color: '#38bdf8' };
+    }
+    return { cls: 'high', text: '▼ VENT DOWN', color: '#fbbf24' };
+  }
+
+  function updateTrackingUI() {
+    if (!trackATgt) return;
+    trackATgt.textContent = state.indepTargetA.toFixed(0);
+    trackBTgt.textContent = state.indepTargetB.toFixed(0);
+
+    const gA = getTrackingGuide(state.pA, state.indepTargetA);
+    const gB = getTrackingGuide(state.pB, state.indepTargetB);
+    trackABadge.textContent = gA.text;
+    trackABadge.className = `guide-badge ${gA.cls}`;
+    trackBBadge.textContent = gB.text;
+    trackBBadge.className = `guide-badge ${gB.cls}`;
+
+    const pct = state.trackComplete ? 100 : Math.min(100, Math.round((state.trackHold / 1.0) * 100));
+    trackHoldPct.textContent = `${pct}%`;
+    barTrackHold.style.width = `${pct}%`;
+
+    if (state.trackComplete) {
+      drillProgress.textContent = 'COMPLETE';
+      trackHoldLabel.textContent = '✓ ALL TARGETS TRACKED!';
+    } else {
+      drillProgress.textContent = `STAGE ${state.trackStage + 1} / ${TRACKING_STAGES.length}`;
+      trackHoldLabel.textContent = 'LOCK BOTH TARGETS (1.0s)';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -355,6 +421,7 @@
     tabPhase7.classList.toggle('active', phaseNum === 7);
     tabPhase8.classList.toggle('active', phaseNum === 8);
     tabPhase9.classList.toggle('active', phaseNum === 9);
+    tabPhase10.classList.toggle('active', phaseNum === 10);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -364,6 +431,7 @@
     tabPhase7.setAttribute('aria-selected', String(phaseNum === 7));
     tabPhase8.setAttribute('aria-selected', String(phaseNum === 8));
     tabPhase9.setAttribute('aria-selected', String(phaseNum === 9));
+    tabPhase10.setAttribute('aria-selected', String(phaseNum === 10));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -373,6 +441,7 @@
     limitsBox.classList.toggle('hidden', phaseNum !== 7);
     blowoutBox.classList.toggle('hidden', phaseNum !== 8);
     fogBox.classList.toggle('hidden', phaseNum !== 9);
+    trackingBox.classList.toggle('hidden', phaseNum !== 10);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -438,12 +507,18 @@
       drillText.innerHTML =
         'A plasma surge is pushing Tank A toward blowout! Equalize both tanks within safe limits (<code>65–150 kPa</code>) before time expires.';
       startBlowoutChallenge();
-    } else {
+    } else if (phaseNum === 9) {
       headerTitle.textContent = 'FOG ENVIRONMENT INTRODUCTION';
       drillTitle.textContent = 'PHASE 9 // FOG ENVIRONMENT';
       drillText.innerHTML =
         'Drifting fog is rolling across the relay trench, gradually reducing the visibility of distant tank target indicators.';
       resetFogEnvironment();
+    } else {
+      headerTitle.textContent = 'TARGET INDICATORS TRACKING';
+      drillTitle.textContent = 'PHASE 10 // TARGET TRACKING';
+      drillText.innerHTML =
+        'Follow the color-coded indicators (<span style="color:#38bdf8">Cyan = Pump ↑</span>, <span style="color:#fbbf24">Amber = Vent ↓</span>, <span style="color:#34d399">Green = On Target</span>) while monitoring readings through the fog.';
+      startTrackingDrill();
     }
   }
 
@@ -512,8 +587,10 @@
   tabPhase7.addEventListener('click', () => setPhase(7));
   tabPhase8.addEventListener('click', () => setPhase(8));
   tabPhase9.addEventListener('click', () => setPhase(9));
+  tabPhase10.addEventListener('click', () => setPhase(10));
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
+  document.getElementById('btn-restart-tracking').addEventListener('click', startTrackingDrill);
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -841,6 +918,37 @@
         if (c.x > 1.25) c.x = -0.25;
       }
       updateFogUI();
+    } else if (state.phase === 10) {
+      // Drifting fog + optional mild pressure drift on stage 3
+      state.fogDensity = 0.52 + 0.14 * Math.sin(state.time * 0.45);
+      for (const c of state.fogClouds) {
+        c.x += c.vx * dt;
+        if (c.x > 1.25) c.x = -0.25;
+      }
+
+      if (!state.trackComplete) {
+        if (state.trackStage === 2) {
+          state.targetPA = clamp(state.targetPA + 0.9 * dt, MIN_P, MAX_P);
+        }
+        const okA = Math.abs(state.pA - state.indepTargetA) <= 2.0;
+        const okB = Math.abs(state.pB - state.indepTargetB) <= 2.0;
+        if (okA && okB) {
+          state.trackHold += dt;
+          if (state.trackHold >= 1.0) {
+            state.trackHold = 0;
+            if (state.trackStage < TRACKING_STAGES.length - 1) {
+              state.trackStage += 1;
+              state.indepTargetA = TRACKING_STAGES[state.trackStage][0];
+              state.indepTargetB = TRACKING_STAGES[state.trackStage][1];
+            } else {
+              state.trackComplete = true;
+            }
+          }
+        } else {
+          state.trackHold = Math.max(0, state.trackHold - dt * 1.5);
+        }
+      }
+      updateTrackingUI();
     }
   }
 
@@ -1063,17 +1171,19 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
-    // Phase 6 & Phase 9: Target pressure marker on tank sight glass (fades in Phase 9 fog)
-    if (state.phase === 6 || state.phase === 9) {
+    // Phase 6, 9 & 10: Target pressure marker on tank sight glass
+    if (state.phase === 6 || state.phase === 9 || state.phase === 10) {
       const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
-      const isLocked = Math.abs(pressure - targetVal) <= 1.5;
+      const isLocked = Math.abs(pressure - targetVal) <= (state.phase === 10 ? 2.0 : 1.5);
       const fogAlpha = state.phase === 9 ? Math.max(0.06, 1 - state.fogDensity * 1.08) : 1;
+      const guide = state.phase === 10 ? getTrackingGuide(pressure, targetVal) : null;
+      const lineColor = guide ? guide.color : isLocked ? '#10b981' : '#fbbf24';
 
       ctx.save();
       ctx.globalAlpha = fogAlpha;
-      ctx.strokeStyle = isLocked ? '#10b981' : '#fbbf24';
+      ctx.strokeStyle = lineColor;
       ctx.lineWidth = 2;
       ctx.setLineDash([4, 3]);
       ctx.beginPath();
@@ -1081,11 +1191,32 @@
       ctx.lineTo(sgX + sgW + 8, targetY);
       ctx.stroke();
 
-      ctx.fillStyle = isLocked ? '#34d399' : '#fde68a';
+      ctx.fillStyle = lineColor;
       ctx.font = 'bold 9.5px Consolas, monospace';
       ctx.textAlign = 'center';
       ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
       ctx.restore();
+
+      // Phase 10: Color-coded directional tracking beacon above tank
+      if (state.phase === 10 && guide) {
+        ctx.save();
+        ctx.fillStyle = 'rgba(10, 15, 22, 0.9)';
+        ctx.strokeStyle = guide.color;
+        ctx.lineWidth = 2;
+        ctx.shadowColor = guide.color;
+        ctx.shadowBlur = 10;
+        ctx.beginPath();
+        ctx.roundRect(x - 6, y - 34, w + 12, 22, 4);
+        ctx.fill();
+        ctx.stroke();
+
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = guide.color;
+        ctx.font = 'bold 10px Consolas, monospace';
+        ctx.textAlign = 'center';
+        ctx.fillText(guide.text, x + w / 2, y - 19);
+        ctx.restore();
+      }
     }
 
     // Phase 7 & 8: Safe pressure limit lines and warning/danger indicators
@@ -1573,8 +1704,8 @@
     drawPressureTank(tankAX, tankY, tankW, tankH, state.pA, 'TANK A', '#22d3ee', 'A');
     drawPressureTank(tankBX, tankY, tankW, tankH, state.pB, 'TANK B', '#f59e0b', 'B');
 
-    // Phase 9: Drifting fog across the substation relay trench
-    if (state.phase === 9) {
+    // Phase 9 & 10: Drifting fog across the substation relay trench
+    if (state.phase === 9 || state.phase === 10) {
       ctx.save();
       // Ambient haze layer
       ctx.fillStyle = `rgba(148, 175, 198, ${state.fogDensity * 0.28})`;
