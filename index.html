@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Phase 1: Basic Manometer Training — Substation Relay Trench</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div id="app">
+    <!-- Top HUD Bar -->
+    <header class="hud-top">
+      <div class="hud-title-group">
+        <span class="phase-badge">PHASE 01</span>
+        <div>
+          <h1>BASIC MANOMETER TRAINING</h1>
+          <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
+        </div>
+      </div>
+
+      <div class="hud-status-group">
+        <div class="status-pill" id="conduit-status-pill">
+          <span class="status-dot"></span>
+          <span>PLASMA CONDUIT: <strong id="conduit-status-text">STABLE</strong></span>
+        </div>
+        <button id="btn-toggle-instructions" class="hud-btn" title="Toggle Instructions">
+          ? INSTRUCTIONS
+        </button>
+        <button id="btn-reset" class="hud-btn hud-btn-warn" title="Equalize & Reset">
+          ↺ EQUALIZE
+        </button>
+      </div>
+    </header>
+
+    <!-- Main Workspace: 2D Trench Canvas + Side Interface -->
+    <main class="trench-viewport">
+      <canvas id="trench-canvas" aria-label="2D Substation Relay Trench with Linked Pressure Tanks, U-Tube Manometer, and Plasma Conduits"></canvas>
+
+      <!-- Floating Player Interface: Pressure Indicators -->
+      <aside class="hud-panel pressure-panel" aria-label="Pressure Indicators">
+        <div class="panel-header">
+          <span class="panel-dot"></span>
+          <h2>PRESSURE INDICATORS</h2>
+        </div>
+
+        <div class="gauge-grid">
+          <div class="gauge-card">
+            <div class="gauge-label">TANK A (PRIMARY)</div>
+            <div class="gauge-value"><span id="readout-pa">100.0</span> <small>kPa</small></div>
+            <div class="gauge-bar-track">
+              <div class="gauge-bar-fill bar-cyan" id="bar-pa" style="width: 50%"></div>
+            </div>
+            <div class="valve-controls">
+              <button class="ctrl-btn" data-tank="A" data-delta="-5" title="Vent Tank A (-5 kPa)">− VENT</button>
+              <button class="ctrl-btn" data-tank="A" data-delta="5" title="Pressurize Tank A (+5 kPa)">+ PUMP</button>
+            </div>
+          </div>
+
+          <div class="gauge-card">
+            <div class="gauge-label">TANK B (AUXILIARY)</div>
+            <div class="gauge-value"><span id="readout-pb">100.0</span> <small>kPa</small></div>
+            <div class="gauge-bar-track">
+              <div class="gauge-bar-fill bar-amber" id="bar-pb" style="width: 50%"></div>
+            </div>
+            <div class="valve-controls">
+              <button class="ctrl-btn" data-tank="B" data-delta="-5" title="Vent Tank B (-5 kPa)">− VENT</button>
+              <button class="ctrl-btn" data-tank="B" data-delta="5" title="Pressurize Tank B (+5 kPa)">+ PUMP</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="diff-readout-box">
+          <div class="diff-row">
+            <span>DIFFERENTIAL (ΔP = Pₐ − P_b)</span>
+            <strong id="readout-dp">0.0 kPa</strong>
+          </div>
+          <div class="diff-row">
+            <span>COLUMN HEIGHT (Δh)</span>
+            <strong id="readout-dh">0.0 cm</strong>
+          </div>
+          <div class="diff-row">
+            <span>CONDUIT STABILITY</span>
+            <strong id="readout-stability">100%</strong>
+          </div>
+          <div class="gauge-bar-track">
+            <div class="gauge-bar-fill bar-green" id="bar-stability" style="width: 100%"></div>
+          </div>
+        </div>
+
+        <!-- Training Objective -->
+        <div class="objective-box">
+          <div class="objective-header">
+            <span>TRAINING DRILL</span>
+            <span id="drill-progress">STEP 1 / 3</span>
+          </div>
+          <p id="drill-text">
+            Observe the U-Tube Manometer at equilibrium (ΔP = 0 kPa). Pump Tank A to +20 kPa above Tank B.
+          </p>
+        </div>
+      </aside>
+
+      <!-- Floating Player Interface: Basic Instructions -->
+      <aside class="hud-panel instructions-panel" id="instructions-panel" aria-label="Basic Instructions">
+        <div class="panel-header">
+          <span class="panel-dot dot-amber"></span>
+          <h2>BASIC INSTRUCTIONS</h2>
+          <button id="btn-close-instructions" class="close-btn" aria-label="Close instructions">×</button>
+        </div>
+        <div class="instructions-body">
+          <p>
+            Welcome to the <strong>Substation Relay Trench</strong>. Your role is to monitor and balance the
+            <strong>Plasma Conduits</strong> using the <strong>U-Tube Manometer</strong>.
+          </p>
+          <ul>
+            <li>
+              <strong>How the U-Tube Works:</strong> The fluid column shifts away from the higher-pressure tank.
+              Height difference follows <code>ΔP = ρ·g·Δh</code>.
+            </li>
+            <li>
+              <strong>Controls:</strong> Use <code>+ PUMP</code> / <code>− VENT</code> buttons in the Pressure
+              Indicators panel (or click the valves directly on Tanks A &amp; B) to adjust tank pressure.
+            </li>
+            <li>
+              <strong>Keyboard Shortcuts:</strong> <code>Q / A</code> adjusts Tank A; <code>E / D</code> adjusts Tank B;
+              <code>R</code> equalizes both tanks.
+            </li>
+            <li>
+              <strong>Plasma Conduits:</strong> Keep differential pressure within safe limits (<code>|ΔP| ≤ 40 kPa</code>)
+              to prevent conduit destabilization.
+            </li>
+          </ul>
+        </div>
+      </aside>
+    </main>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
