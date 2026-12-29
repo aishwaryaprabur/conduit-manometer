@@ -32,6 +32,7 @@
   const tabPhase9 = document.getElementById('tab-phase-9');
   const tabPhase10 = document.getElementById('tab-phase-10');
   const tabPhase11 = document.getElementById('tab-phase-11');
+  const tabPhase12 = document.getElementById('tab-phase-12');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -73,6 +74,13 @@
   const limvisHoldPct = document.getElementById('limvis-hold-pct');
   const barLimvisHold = document.getElementById('bar-limvis-hold');
   const limvisResult = document.getElementById('limvis-result');
+  const missionBox = document.getElementById('mission-box');
+  const missionTimerEl = document.getElementById('mission-timer');
+  const missionTargetValEl = document.getElementById('mission-target-val');
+  const missionTgtTextEl = document.getElementById('mission-tgt-text');
+  const missionHoldPctEl = document.getElementById('mission-hold-pct');
+  const barMissionHold = document.getElementById('bar-mission-hold');
+  const missionResultEl = document.getElementById('mission-result');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -104,28 +112,33 @@
 
   // Simulation state
   const state = {
-    phase: 11,
-    pA: BASE_P,
-    pB: BASE_P,
-    targetPA: BASE_P,
-    targetPB: BASE_P,
+    phase: 12,
+    pA: 148,
+    pB: 72,
+    targetPA: 148,
+    targetPB: 72,
     conduitLinked: true,
     crossFlowRate: 0,
-    indepTargetA: 144,
-    indepTargetB: 78,
+    indepTargetA: 125,
+    indepTargetB: 125,
     indepSolved: false,
     indepClearedCount: 0,
     blowoutTime: 20.0,
     blowoutHold: 0,
     blowoutStatus: 'active',
     blowoutReason: '',
-    fogDensity: 0.05,
+    fogDensity: 0.25,
     fogClouds: [],
     trackStage: 0,
     trackHold: 0,
     trackComplete: false,
     limvisHold: 0,
     limvisStatus: 'active',
+    missionTime: 25.0,
+    missionHold: 0,
+    missionStatus: 'active',
+    missionReason: '',
+    missionTarget: 125,
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -467,6 +480,52 @@
     }
   }
 
+  function startTimedMission() {
+    const targets = [125, 80, 135, 90];
+    const tgt = targets[Math.floor(Math.random() * targets.length)];
+    state.missionTarget = tgt;
+    state.indepTargetA = tgt;
+    state.indepTargetB = tgt;
+    state.missionTime = 25.0;
+    state.missionHold = 0;
+    state.missionStatus = 'active';
+    state.missionReason = '';
+    state.conduitLinked = true;
+    state.fogDensity = 0.25;
+    state.pA = 148;
+    state.pB = 72;
+    state.targetPA = 148;
+    state.targetPB = 72;
+    updateMissionUI();
+  }
+
+  function updateMissionUI() {
+    if (!missionTimerEl) return;
+    missionTimerEl.textContent = `${state.missionTime.toFixed(1)} s`;
+    missionTimerEl.classList.remove('warn', 'danger');
+    if (state.missionTime <= 6) missionTimerEl.classList.add('danger');
+    else if (state.missionTime <= 12) missionTimerEl.classList.add('warn');
+
+    missionTargetValEl.textContent = `${state.missionTarget.toFixed(1)} kPa`;
+    missionTgtTextEl.textContent = `${state.missionTarget} kPa`;
+    drillProgress.textContent = `${state.missionTime.toFixed(1)}s`;
+
+    const pct = Math.min(100, Math.round((state.missionHold / 1.0) * 100));
+    missionHoldPctEl.textContent = `${pct}%`;
+    barMissionHold.style.width = `${pct}%`;
+
+    missionResultEl.classList.remove('win', 'lose');
+    if (state.missionStatus === 'win') {
+      missionResultEl.classList.add('win');
+      missionResultEl.textContent = '✓ WIN — EQUALIZED AT TARGET!';
+    } else if (state.missionStatus === 'lose') {
+      missionResultEl.classList.add('lose');
+      missionResultEl.textContent = `✕ LOSE — ${state.missionReason}`;
+    } else {
+      missionResultEl.textContent = 'ACTIVE — BALANCE LINKED TANKS!';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -480,6 +539,7 @@
     tabPhase9.classList.toggle('active', phaseNum === 9);
     tabPhase10.classList.toggle('active', phaseNum === 10);
     tabPhase11.classList.toggle('active', phaseNum === 11);
+    tabPhase12.classList.toggle('active', phaseNum === 12);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -491,6 +551,7 @@
     tabPhase9.setAttribute('aria-selected', String(phaseNum === 9));
     tabPhase10.setAttribute('aria-selected', String(phaseNum === 10));
     tabPhase11.setAttribute('aria-selected', String(phaseNum === 11));
+    tabPhase12.setAttribute('aria-selected', String(phaseNum === 12));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -502,6 +563,7 @@
     fogBox.classList.toggle('hidden', phaseNum !== 9);
     trackingBox.classList.toggle('hidden', phaseNum !== 10);
     limvisBox.classList.toggle('hidden', phaseNum !== 11);
+    missionBox.classList.toggle('hidden', phaseNum !== 12);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -579,12 +641,18 @@
       drillText.innerHTML =
         'Follow the color-coded indicators (<span style="color:#38bdf8">Cyan = Pump ↑</span>, <span style="color:#fbbf24">Amber = Vent ↓</span>, <span style="color:#34d399">Green = On Target</span>) while monitoring readings through the fog.';
       startTrackingDrill();
-    } else {
+    } else if (phaseNum === 11) {
       headerTitle.textContent = 'LIMITED VISIBILITY CHALLENGE';
       drillTitle.textContent = 'PHASE 11 // LIMITED VISIBILITY';
       drillText.innerHTML =
         'Fog density is rising rapidly, fading target indicators! Adjust both tanks to their targets before visibility drops below <code>15%</code>.';
       startLimitedVisibilityChallenge();
+    } else {
+      headerTitle.textContent = 'TIMED EQUALIZATION MISSION';
+      drillTitle.textContent = 'PHASE 12 // TIMED MISSION';
+      drillText.innerHTML =
+        'Linked tanks + rising fog! Balance both tanks (<code>|ΔP| ≤ 2.0</code>) at the target reading (<strong id="mission-tgt-text">125 kPa</strong>) before time runs out.';
+      startTimedMission();
     }
   }
 
@@ -655,10 +723,12 @@
   tabPhase9.addEventListener('click', () => setPhase(9));
   tabPhase10.addEventListener('click', () => setPhase(10));
   tabPhase11.addEventListener('click', () => setPhase(11));
+  tabPhase12.addEventListener('click', () => setPhase(12));
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
   document.getElementById('btn-restart-tracking').addEventListener('click', startTrackingDrill);
   document.getElementById('btn-restart-limvis').addEventListener('click', startLimitedVisibilityChallenge);
+  document.getElementById('btn-restart-mission').addEventListener('click', startTimedMission);
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -853,9 +923,10 @@
       state.valveAngleB += Math.sign(bDir) * dt * 5;
     }
 
-    // Phase 5: Coupled dual-tank pressure transfer via linking plasma conduit
-    if (state.phase === 5 && state.conduitLinked) {
-      const flowRate = (state.targetPA - state.targetPB) * 0.42; // kPa/s
+    // Phase 5 & 12: Coupled dual-tank pressure transfer via linking plasma conduit
+    if ((state.phase === 5 || state.phase === 12) && state.conduitLinked) {
+      const coupling = state.phase === 12 ? 0.28 : 0.42;
+      const flowRate = (state.targetPA - state.targetPB) * coupling; // kPa/s
       state.crossFlowRate = flowRate;
       state.targetPA = clamp(state.targetPA - flowRate * dt, MIN_P, MAX_P);
       state.targetPB = clamp(state.targetPB + flowRate * dt, MIN_P, MAX_P);
@@ -1041,6 +1112,40 @@
         }
       }
       updateLimvisUI();
+    } else if (state.phase === 12) {
+      for (const c of state.fogClouds) {
+        c.x += c.vx * dt;
+        if (c.x > 1.25) c.x = -0.25;
+      }
+
+      if (state.missionStatus === 'active') {
+        state.missionTime = Math.max(0, state.missionTime - dt);
+        state.fogDensity = Math.min(0.80, state.fogDensity + 0.024 * dt);
+
+        const overLimit =
+          state.pA > WARN_MAX || state.pA < WARN_MIN || state.pB > WARN_MAX || state.pB < WARN_MIN;
+        const atTarget =
+          Math.abs(state.pA - state.missionTarget) <= 2.0 &&
+          Math.abs(state.pB - state.missionTarget) <= 2.0 &&
+          absDp <= 2.0;
+
+        if (overLimit) {
+          state.missionStatus = 'lose';
+          state.missionReason = 'PRESSURE EXCEEDED SAFE LIMIT!';
+        } else if (state.missionTime <= 0) {
+          state.missionStatus = 'lose';
+          state.missionReason = 'TIME EXPIRED!';
+        } else if (atTarget) {
+          state.missionHold += dt;
+          if (state.missionHold >= 1.0) {
+            state.missionStatus = 'win';
+            state.missionReason = 'LINKED TANKS EQUALIZED AT TARGET!';
+          }
+        } else {
+          state.missionHold = Math.max(0, state.missionHold - dt * 1.5);
+        }
+      }
+      updateMissionUI();
     }
   }
 
@@ -1263,14 +1368,16 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
-    // Phase 6, 9, 10 & 11: Target pressure marker on tank sight glass
-    if (state.phase === 6 || state.phase === 9 || state.phase === 10 || state.phase === 11) {
+    // Phase 6, 9, 10, 11 & 12: Target pressure marker on tank sight glass
+    if (state.phase === 6 || state.phase === 9 || state.phase === 10 || state.phase === 11 || state.phase === 12) {
       const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
       const isLocked = Math.abs(pressure - targetVal) <= (state.phase >= 10 ? 2.0 : 1.5);
       const fogAlpha =
-        state.phase === 9 || state.phase === 11 ? Math.max(0.04, 1 - state.fogDensity * 1.12) : 1;
+        state.phase === 9 || state.phase === 11 || state.phase === 12
+          ? Math.max(0.08, 1 - state.fogDensity * 1.02)
+          : 1;
       const guide = state.phase === 10 || state.phase === 11 ? getTrackingGuide(pressure, targetVal) : null;
       const lineColor = guide ? guide.color : isLocked ? '#10b981' : '#fbbf24';
 
@@ -1584,6 +1691,36 @@
       ctx.fillText(bannerText, cx, topY - 41);
     }
 
+    // Phase 12: Timed Equalization Mission banner above U-tube
+    if (state.phase === 12) {
+      const isWin = state.missionStatus === 'win';
+      const isLose = state.missionStatus === 'lose';
+      const bannerColor = isWin ? '#10b981' : isLose ? '#ef4444' : state.missionTime <= 6 ? '#ef4444' : '#22d3ee';
+      const bannerBg = isWin
+        ? 'rgba(16, 185, 129, 0.18)'
+        : isLose
+          ? 'rgba(239, 68, 68, 0.22)'
+          : 'rgba(14, 24, 36, 0.85)';
+      const bannerText = isWin
+        ? `✓ WIN: EQUALIZED AT ${state.missionTarget} kPa!`
+        : isLose
+          ? `✕ MISSION FAILED: ${state.missionReason}`
+          : `MISSION: ${state.missionTime.toFixed(1)}s | TARGET: ${state.missionTarget} kPa`;
+
+      ctx.fillStyle = bannerBg;
+      ctx.strokeStyle = bannerColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 148, topY - 56, 296, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isWin ? '#34d399' : isLose ? '#fca5a5' : '#e0f7ff';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(bannerText, cx, topY - 41);
+    }
+
     // Phase 4: Pressure Equalization challenge visual feedback
     if (state.phase === 4) {
       // Target 0 cm baseline across both legs
@@ -1743,8 +1880,8 @@
     drawPipeConnection(tankAX + tankW, tankY + 34, cx - tubeSpan / 2, tubeTopY, cx - tubeSpan / 2, '#22d3ee');
     drawPipeConnection(tankBX, tankY + 34, cx + tubeSpan / 2, tubeTopY, cx + tubeSpan / 2, '#f59e0b');
 
-    // Phase 5: Cross-link plasma conduit connecting Tank A and Tank B
-    if (state.phase === 5) {
+    // Phase 5 & 12: Cross-link plasma conduit connecting Tank A and Tank B
+    if (state.phase === 5 || state.phase === 12) {
       const linkY = floorY - 26;
       const startX = tankAX + tankW;
       const endX = tankBX;
@@ -1798,8 +1935,8 @@
     drawPressureTank(tankAX, tankY, tankW, tankH, state.pA, 'TANK A', '#22d3ee', 'A');
     drawPressureTank(tankBX, tankY, tankW, tankH, state.pB, 'TANK B', '#f59e0b', 'B');
 
-    // Phase 9, 10 & 11: Drifting fog across the substation relay trench
-    if (state.phase === 9 || state.phase === 10 || state.phase === 11) {
+    // Phase 9, 10, 11 & 12: Drifting fog across the substation relay trench
+    if (state.phase === 9 || state.phase === 10 || state.phase === 11 || state.phase === 12) {
       ctx.save();
       // Ambient haze layer
       ctx.fillStyle = `rgba(148, 175, 198, ${state.fogDensity * 0.28})`;
