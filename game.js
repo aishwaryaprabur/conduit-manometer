@@ -33,6 +33,7 @@
   const tabPhase10 = document.getElementById('tab-phase-10');
   const tabPhase11 = document.getElementById('tab-phase-11');
   const tabPhase12 = document.getElementById('tab-phase-12');
+  const tabPhase13 = document.getElementById('tab-phase-13');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -81,6 +82,10 @@
   const missionHoldPctEl = document.getElementById('mission-hold-pct');
   const barMissionHold = document.getElementById('bar-mission-hold');
   const missionResultEl = document.getElementById('mission-result');
+  const surgeBox = document.getElementById('surge-box');
+  const surgeLightPill = document.getElementById('surge-light-pill');
+  const surgeStateLabel = document.getElementById('surge-state-label');
+  const surgeCountdownEl = document.getElementById('surge-countdown');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -112,11 +117,11 @@
 
   // Simulation state
   const state = {
-    phase: 12,
-    pA: 148,
-    pB: 72,
-    targetPA: 148,
-    targetPB: 72,
+    phase: 13,
+    pA: BASE_P,
+    pB: BASE_P,
+    targetPA: BASE_P,
+    targetPB: BASE_P,
     conduitLinked: true,
     crossFlowRate: 0,
     indepTargetA: 125,
@@ -139,6 +144,8 @@
     missionStatus: 'active',
     missionReason: '',
     missionTarget: 125,
+    surgePhase: 'warning',
+    surgeTimer: 2.5,
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -526,6 +533,37 @@
     }
   }
 
+  function startSurgeIntro() {
+    state.surgePhase = 'warning';
+    state.surgeTimer = 2.5;
+    state.pA = BASE_P;
+    state.pB = BASE_P;
+    state.targetPA = BASE_P;
+    state.targetPB = BASE_P;
+    updateSurgeUI();
+  }
+
+  function updateSurgeUI() {
+    if (!surgeLightPill) return;
+    surgeLightPill.classList.remove('nominal', 'warning', 'surge');
+    surgeLightPill.classList.add(state.surgePhase);
+    surgeCountdownEl.textContent = `${state.surgeTimer.toFixed(1)} s`;
+
+    if (state.surgePhase === 'nominal') {
+      surgeLightPill.textContent = '● NOMINAL';
+      surgeStateLabel.textContent = 'NEXT SURGE WARNING IN';
+      drillProgress.textContent = 'NOMINAL';
+    } else if (state.surgePhase === 'warning') {
+      surgeLightPill.textContent = '⚠ PRE-SURGE WARNING';
+      surgeStateLabel.textContent = 'VOLTAGE SURGE IN';
+      drillProgress.textContent = `SURGE IN ${state.surgeTimer.toFixed(1)}s`;
+    } else {
+      surgeLightPill.textContent = '⚡ ARCING SURGE!';
+      surgeStateLabel.textContent = 'SURGE DURATION LEFT';
+      drillProgress.textContent = 'SURGE ACTIVE';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -540,6 +578,7 @@
     tabPhase10.classList.toggle('active', phaseNum === 10);
     tabPhase11.classList.toggle('active', phaseNum === 11);
     tabPhase12.classList.toggle('active', phaseNum === 12);
+    tabPhase13.classList.toggle('active', phaseNum === 13);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -552,6 +591,7 @@
     tabPhase10.setAttribute('aria-selected', String(phaseNum === 10));
     tabPhase11.setAttribute('aria-selected', String(phaseNum === 11));
     tabPhase12.setAttribute('aria-selected', String(phaseNum === 12));
+    tabPhase13.setAttribute('aria-selected', String(phaseNum === 13));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -564,6 +604,7 @@
     trackingBox.classList.toggle('hidden', phaseNum !== 10);
     limvisBox.classList.toggle('hidden', phaseNum !== 11);
     missionBox.classList.toggle('hidden', phaseNum !== 12);
+    surgeBox.classList.toggle('hidden', phaseNum !== 13);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -647,12 +688,18 @@
       drillText.innerHTML =
         'Fog density is rising rapidly, fading target indicators! Adjust both tanks to their targets before visibility drops below <code>15%</code>.';
       startLimitedVisibilityChallenge();
-    } else {
+    } else if (phaseNum === 12) {
       headerTitle.textContent = 'TIMED EQUALIZATION MISSION';
       drillTitle.textContent = 'PHASE 12 // TIMED MISSION';
       drillText.innerHTML =
         'Linked tanks + rising fog! Balance both tanks (<code>|ΔP| ≤ 2.0</code>) at the target reading (<strong id="mission-tgt-text">125 kPa</strong>) before time runs out.';
       startTimedMission();
+    } else {
+      headerTitle.textContent = 'VOLTAGE SURGE INTRODUCTION';
+      drillTitle.textContent = 'PHASE 13 // VOLTAGE SURGE';
+      drillText.innerHTML =
+        'Watch the <strong>Warning Lights</strong> along the plasma conduits! Flashing amber/red beacons alert you before an arcing voltage surge strikes.';
+      startSurgeIntro();
     }
   }
 
@@ -724,11 +771,17 @@
   tabPhase10.addEventListener('click', () => setPhase(10));
   tabPhase11.addEventListener('click', () => setPhase(11));
   tabPhase12.addEventListener('click', () => setPhase(12));
+  tabPhase13.addEventListener('click', () => setPhase(13));
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
   document.getElementById('btn-restart-tracking').addEventListener('click', startTrackingDrill);
   document.getElementById('btn-restart-limvis').addEventListener('click', startLimitedVisibilityChallenge);
   document.getElementById('btn-restart-mission').addEventListener('click', startTimedMission);
+  document.getElementById('btn-trigger-surge').addEventListener('click', () => {
+    state.surgePhase = 'warning';
+    state.surgeTimer = 2.0;
+    updateSurgeUI();
+  });
   document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   document.getElementById('btn-test-danger').addEventListener('click', () => {
     state.targetPA = 172;
@@ -1146,6 +1199,25 @@
         }
       }
       updateMissionUI();
+    } else if (state.phase === 13) {
+      state.surgeTimer -= dt;
+      if (state.surgeTimer <= 0) {
+        if (state.surgePhase === 'nominal') {
+          state.surgePhase = 'warning';
+          state.surgeTimer = 2.5;
+        } else if (state.surgePhase === 'warning') {
+          state.surgePhase = 'surge';
+          state.surgeTimer = 2.0;
+        } else {
+          state.surgePhase = 'nominal';
+          state.surgeTimer = 3.5;
+        }
+      }
+      if (state.surgePhase === 'surge') {
+        state.targetPA = clamp(state.targetPA + 1.5 * dt, MIN_P, MAX_P);
+        state.targetPB = clamp(state.targetPB - 1.0 * dt, MIN_P, MAX_P);
+      }
+      updateSurgeUI();
     }
   }
 
@@ -1265,6 +1337,86 @@
 
     // Vertical relay bus connecting lower conduit toward central manifold
     drawSingleConduit(cx, conduitY1, cx, floorY - 62, 14, plasmaColor, glowColor, absDp);
+
+    // Phase 13: Pre-surge warning lights & arcing voltage surges
+    if (state.phase === 13) {
+      drawConduitSurgeEffects(w, cx, conduitY1, conduitY2);
+    }
+  }
+
+  function drawElectricArc(x1, y1, x2, y2, color, amp) {
+    ctx.save();
+    ctx.strokeStyle = color;
+    ctx.shadowColor = color;
+    ctx.shadowBlur = 12;
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(x1, y1);
+    const segments = 8;
+    for (let i = 1; i < segments; i++) {
+      const t = i / segments;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t + (Math.random() - 0.5) * amp;
+      ctx.lineTo(px, py);
+    }
+    ctx.lineTo(x2, y2);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function drawConduitSurgeEffects(w, cx, conduitY1, conduitY2) {
+    const isWarn = state.surgePhase === 'warning';
+    const isSurge = state.surgePhase === 'surge';
+    const flash = isWarn ? 0.4 + 0.6 * Math.abs(Math.sin(state.time * 10)) : isSurge ? 1 : 0.35;
+
+    const beaconColor = isSurge ? '#ef4444' : isWarn ? '#f59e0b' : '#10b981';
+
+    // Conduit-mounted warning lights along upper & lower conduits
+    for (let x = 90; x < w - 70; x += 140) {
+      for (const by of [conduitY1 - 16, conduitY2 + 14]) {
+        ctx.save();
+        ctx.globalAlpha = flash;
+        ctx.fillStyle = beaconColor;
+        if (isWarn || isSurge) {
+          ctx.shadowColor = beaconColor;
+          ctx.shadowBlur = 14;
+        }
+        ctx.beginPath();
+        ctx.arc(x, by, 5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+
+    // Arcing voltage surges around plasma conduits
+    if (isSurge) {
+      for (let i = 0; i < 4; i++) {
+        const sx = (w * 0.15) + Math.random() * (w * 0.7);
+        const len = 70 + Math.random() * 90;
+        drawElectricArc(sx, conduitY1 - 6, sx + len, conduitY1 + 6, '#a5f3fc', 22);
+        drawElectricArc(sx, conduitY2 - 5, sx + len, conduitY2 + 5, '#c4b5fd', 18);
+      }
+      drawElectricArc(cx - 24, conduitY1 - 10, cx + 24, conduitY1 - 45, '#fde68a', 16);
+    }
+
+    // Status banner for pre-surge warning / active surge
+    if (isWarn || isSurge) {
+      const txt = isSurge
+        ? '⚡ VOLTAGE SURGE ACTIVE — CONDUITS ARCING!'
+        : `⚠ PRE-SURGE WARNING — ARCING IN ${state.surgeTimer.toFixed(1)}s`;
+      ctx.fillStyle = isSurge ? 'rgba(239, 68, 68, 0.22)' : 'rgba(245, 158, 11, 0.18)';
+      ctx.strokeStyle = beaconColor;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(cx - 155, conduitY2 + 24, 310, 22, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = isSurge ? '#fca5a5' : '#fde68a';
+      ctx.font = 'bold 11px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(txt, cx, conduitY2 + 39);
+    }
   }
 
   function drawSingleConduit(x1, y1, x2, y2, thickness, plasmaColor, glowColor, absDp) {

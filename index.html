@@ -23,10 +23,11 @@
           <button class="phase-tab" id="tab-phase-9" data-phase="9" role="tab" aria-selected="false">PHASE 09</button>
           <button class="phase-tab" id="tab-phase-10" data-phase="10" role="tab" aria-selected="false">PHASE 10</button>
           <button class="phase-tab" id="tab-phase-11" data-phase="11" role="tab" aria-selected="false">PHASE 11</button>
-          <button class="phase-tab active" id="tab-phase-12" data-phase="12" role="tab" aria-selected="true">PHASE 12</button>
+          <button class="phase-tab" id="tab-phase-12" data-phase="12" role="tab" aria-selected="false">PHASE 12</button>
+          <button class="phase-tab active" id="tab-phase-13" data-phase="13" role="tab" aria-selected="true">PHASE 13</button>
         </div>
         <div>
-          <h1 id="header-title">TIMED EQUALIZATION MISSION</h1>
+          <h1 id="header-title">VOLTAGE SURGE INTRODUCTION</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -100,16 +101,27 @@
           </div>
         </div>
 
-        <!-- Training Objective / Phase 2..12 -->
+        <!-- Training Objective / Phase 2..13 -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 12 // TIMED MISSION</span>
-            <span id="drill-progress">25.0s</span>
+            <span id="drill-title">PHASE 13 // VOLTAGE SURGE</span>
+            <span id="drill-progress">NOMINAL</span>
           </div>
           <p id="drill-text">
-            Linked tanks + rising fog! Balance both tanks (<code>|ΔP| ≤ 2.0</code>) at the target reading (<strong id="mission-tgt-text">125 kPa</strong>) before time runs out.
+            Watch the <strong>Warning Lights</strong> along the plasma conduits! Flashing amber/red beacons alert you before an arcing voltage surge strikes.
           </p>
-          <div class="mission-box" id="mission-box">
+          <div class="surge-box" id="surge-box">
+            <div class="indep-row">
+              <span>SURGE WARNING LIGHT</span>
+              <span class="surge-light-pill nominal" id="surge-light-pill">● NOMINAL</span>
+            </div>
+            <div class="eq-status-row">
+              <span id="surge-state-label">NEXT SURGE CYCLE</span>
+              <strong id="surge-countdown">3.5 s</strong>
+            </div>
+            <button class="hud-btn new-sample-btn" id="btn-trigger-surge">⚡ TRIGGER PRE-SURGE WARNING</button>
+          </div>
+          <div class="mission-box hidden" id="mission-box">
             <div class="indep-row">
               <span>MISSION TIMER</span>
               <strong class="blowout-timer" id="mission-timer">25.0 s</strong>
