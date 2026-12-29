@@ -23,7 +23,26 @@
   const headerTitle = document.getElementById('header-title');
   const tabPhase1 = document.getElementById('tab-phase-1');
   const tabPhase2 = document.getElementById('tab-phase-2');
+  const tabPhase3 = document.getElementById('tab-phase-3');
+  const controlsTelemetry = document.getElementById('controls-telemetry');
+  const inputStatusText = document.getElementById('input-status-text');
   const instructionsPanel = document.getElementById('instructions-panel');
+
+  const keyPills = {
+    q: document.getElementById('key-q'),
+    a: document.getElementById('key-a'),
+    e: document.getElementById('key-e'),
+    d: document.getElementById('key-d'),
+    r: document.getElementById('key-r'),
+    shift: document.getElementById('key-shift')
+  };
+
+  const hudValveButtons = {
+    'A+': document.getElementById('btn-a-pump'),
+    'A-': document.getElementById('btn-a-vent'),
+    'B+': document.getElementById('btn-b-pump'),
+    'B-': document.getElementById('btn-b-vent')
+  };
 
   // Simulation constants
   const MIN_P = 40;
@@ -34,17 +53,23 @@
 
   // Simulation state
   const state = {
-    phase: 2,
-    pA: 130,
-    pB: 100,
-    targetPA: 130,
-    targetPB: 100,
+    phase: 3,
+    pA: BASE_P,
+    pB: BASE_P,
+    targetPA: BASE_P,
+    targetPB: BASE_P,
     // Damped spring physics for manometer fluid displacement (cm)
-    dh: 30 * FLUID_FACTOR,
+    dh: 0,
     dhVel: 0,
     time: 0,
     drillStep: 1,
     valveHotspots: [],
+    tankBounds: [],
+    hoveredValve: null,
+    heldValve: null,
+    pressedKeys: new Set(),
+    valveAngleA: 0,
+    valveAngleB: 0,
     plasmaParticles: [],
     steamParticles: []
   };
@@ -92,8 +117,13 @@
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
     tabPhase2.classList.toggle('active', phaseNum === 2);
+    tabPhase3.classList.toggle('active', phaseNum === 3);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
+    tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
+
+    identifyBox.classList.toggle('hidden', phaseNum !== 2);
+    controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -102,20 +132,48 @@
       drillProgress.textContent = 'STEP 1 / 3';
       drillText.textContent =
         'Observe the U-Tube Manometer at equilibrium (ΔP = 0 kPa). Pump Tank A to +20 kPa above Tank B.';
-      identifyBox.classList.add('hidden');
       equalizePressures();
-    } else {
+    } else if (phaseNum === 2) {
       headerTitle.textContent = 'MANOMETER INTRODUCTION';
       drillTitle.textContent = 'PHASE 2 // IDENTIFY UNEQUAL PRESSURE';
       drillProgress.textContent = 'LIVE DEMO';
       drillText.innerHTML =
         'Notice the two liquid columns are at different heights. The <strong>lower</strong> column indicates the <strong>higher</strong> pressure side.';
-      identifyBox.classList.remove('hidden');
       state.targetPA = 130;
       state.targetPB = 100;
       identifyFeedback.textContent = '';
       identifyFeedback.className = 'identify-feedback';
+    } else {
+      headerTitle.textContent = 'BASIC PLAYER CONTROLS';
+      drillTitle.textContent = 'PHASE 3 // VALVE CONTROLS';
+      drillProgress.textContent = 'INTERACTIVE';
+      drillText.innerHTML =
+        'Operate the manometer valves using <strong>Keyboard</strong> or <strong>Mouse</strong> (click, hold, or scroll wheel over a tank).';
+      setInputStatus('Ready — click/hold valves, scroll, or press keys.');
     }
+  }
+
+  function setInputStatus(msg) {
+    if (inputStatusText) inputStatusText.textContent = msg;
+  }
+
+  function updateControlHighlights() {
+    const shiftHeld = state.pressedKeys.has('shift');
+    if (keyPills.q) keyPills.q.classList.toggle('active', state.pressedKeys.has('q'));
+    if (keyPills.a) keyPills.a.classList.toggle('active', state.pressedKeys.has('a'));
+    if (keyPills.e) keyPills.e.classList.toggle('active', state.pressedKeys.has('e'));
+    if (keyPills.d) keyPills.d.classList.toggle('active', state.pressedKeys.has('d'));
+    if (keyPills.shift) keyPills.shift.classList.toggle('active', shiftHeld);
+
+    const aPlus = state.pressedKeys.has('q') || (state.heldValve && state.heldValve.tank === 'A' && state.heldValve.dir > 0);
+    const aMinus = state.pressedKeys.has('a') || (state.heldValve && state.heldValve.tank === 'A' && state.heldValve.dir < 0);
+    const bPlus = state.pressedKeys.has('e') || (state.heldValve && state.heldValve.tank === 'B' && state.heldValve.dir > 0);
+    const bMinus = state.pressedKeys.has('d') || (state.heldValve && state.heldValve.tank === 'B' && state.heldValve.dir < 0);
+
+    if (hudValveButtons['A+']) hudValveButtons['A+'].classList.toggle('active', Boolean(aPlus));
+    if (hudValveButtons['A-']) hudValveButtons['A-'].classList.toggle('active', Boolean(aMinus));
+    if (hudValveButtons['B+']) hudValveButtons['B+'].classList.toggle('active', Boolean(bPlus));
+    if (hudValveButtons['B-']) hudValveButtons['B-'].classList.toggle('active', Boolean(bMinus));
   }
 
   function generateUnequalSample() {
@@ -153,21 +211,40 @@
 
   tabPhase1.addEventListener('click', () => setPhase(1));
   tabPhase2.addEventListener('click', () => setPhase(2));
+  tabPhase3.addEventListener('click', () => setPhase(3));
   document.getElementById('btn-new-sample').addEventListener('click', generateUnequalSample);
   document.querySelectorAll('.id-btn').forEach((btn) => {
     btn.addEventListener('click', () => checkIdentification(btn.dataset.guess));
   });
 
-  // Bind HUD buttons
+  // Bind HUD buttons (click + press-and-hold)
   document.querySelectorAll('.ctrl-btn').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      const tank = btn.dataset.tank;
-      const delta = Number(btn.dataset.delta);
-      adjustPressure(tank, delta);
+    const tank = btn.dataset.tank;
+    const dir = Number(btn.dataset.delta) > 0 ? 1 : -1;
+
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      const step = state.pressedKeys.has('shift') ? 1 : 4;
+      adjustPressure(tank, dir * step);
+      state.heldValve = { tank, dir, source: 'HUD' };
+      setInputStatus(`Mouse Hold: ${dir > 0 ? 'Pressurizing' : 'Venting'} Tank ${tank}`);
+      updateControlHighlights();
     });
   });
 
-  document.getElementById('btn-reset').addEventListener('click', equalizePressures);
+  function releaseHeldValve() {
+    if (state.heldValve) {
+      state.heldValve = null;
+      updateControlHighlights();
+    }
+  }
+  window.addEventListener('pointerup', releaseHeldValve);
+  window.addEventListener('pointercancel', releaseHeldValve);
+
+  document.getElementById('btn-reset').addEventListener('click', () => {
+    equalizePressures();
+    setInputStatus('Equalized both tanks to 100.0 kPa');
+  });
   document.getElementById('btn-toggle-instructions').addEventListener('click', () => {
     instructionsPanel.classList.toggle('hidden');
   });
@@ -175,30 +252,109 @@
     instructionsPanel.classList.add('hidden');
   });
 
-  // Keyboard controls
+  // Keyboard controls (tap + hold + Shift fine-tune)
   window.addEventListener('keydown', (e) => {
     const key = e.key.toLowerCase();
-    if (key === 'q') adjustPressure('A', 5);
-    else if (key === 'a') adjustPressure('A', -5);
-    else if (key === 'e') adjustPressure('B', 5);
-    else if (key === 'd') adjustPressure('B', -5);
-    else if (key === 'r') equalizePressures();
+    if (key === 'shift') {
+      state.pressedKeys.add('shift');
+      updateControlHighlights();
+      return;
+    }
+
+    if (['q', 'a', 'e', 'd', 'r'].includes(key)) {
+      const firstPress = !state.pressedKeys.has(key);
+      state.pressedKeys.add(key);
+      const step = e.shiftKey ? 1 : 4;
+
+      if (firstPress) {
+        if (key === 'q') {
+          adjustPressure('A', step);
+          setInputStatus(`Key [Q]: Increasing Tank A (+${step} kPa)`);
+        } else if (key === 'a') {
+          adjustPressure('A', -step);
+          setInputStatus(`Key [A]: Decreasing Tank A (−${step} kPa)`);
+        } else if (key === 'e') {
+          adjustPressure('B', step);
+          setInputStatus(`Key [E]: Increasing Tank B (+${step} kPa)`);
+        } else if (key === 'd') {
+          adjustPressure('B', -step);
+          setInputStatus(`Key [D]: Decreasing Tank B (−${step} kPa)`);
+        } else if (key === 'r') {
+          equalizePressures();
+          if (keyPills.r) keyPills.r.classList.add('active');
+          setInputStatus('Key [R]: Equalized both tanks to 100.0 kPa');
+        }
+      }
+      updateControlHighlights();
+    }
   });
 
-  // Canvas click for interactive tank valves
-  canvas.addEventListener('click', (e) => {
-    const rect = canvas.getBoundingClientRect();
-    const mx = e.clientX - rect.left;
-    const my = e.clientY - rect.top;
+  window.addEventListener('keyup', (e) => {
+    const key = e.key.toLowerCase();
+    state.pressedKeys.delete(key);
+    if (key === 'r' && keyPills.r) {
+      keyPills.r.classList.remove('active');
+    }
+    updateControlHighlights();
+  });
+
+  window.addEventListener('blur', () => {
+    state.pressedKeys.clear();
+    state.heldValve = null;
+    updateControlHighlights();
+  });
+
+  // Canvas mouse controls: hover, press-and-hold valve wheels, and mouse wheel over tanks
+  function findValveAt(mx, my) {
     for (const spot of state.valveHotspots) {
       const dx = mx - spot.x;
       const dy = my - spot.y;
-      if (dx * dx + dy * dy <= spot.r * spot.r) {
-        adjustPressure(spot.tank, spot.delta);
+      if (dx * dx + dy * dy <= (spot.r + 3) * (spot.r + 3)) {
+        return spot;
+      }
+    }
+    return null;
+  }
+
+  canvas.addEventListener('pointermove', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const spot = findValveAt(mx, my);
+    state.hoveredValve = spot;
+    canvas.style.cursor = spot ? 'pointer' : 'crosshair';
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    const spot = findValveAt(mx, my);
+    if (spot) {
+      const dir = spot.delta > 0 ? 1 : -1;
+      const step = state.pressedKeys.has('shift') ? 1 : 4;
+      adjustPressure(spot.tank, dir * step);
+      state.heldValve = { tank: spot.tank, dir, source: 'CANVAS' };
+      setInputStatus(`Valve Wheel: ${dir > 0 ? 'Increasing' : 'Decreasing'} Tank ${spot.tank}`);
+      updateControlHighlights();
+    }
+  });
+
+  canvas.addEventListener('wheel', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+    for (const tank of state.tankBounds) {
+      if (mx >= tank.x && mx <= tank.x + tank.w && my >= tank.y && my <= tank.y + tank.h) {
+        e.preventDefault();
+        const dir = e.deltaY < 0 ? 1 : -1;
+        const step = e.shiftKey ? 1 : 3;
+        adjustPressure(tank.id, dir * step);
+        setInputStatus(`Scroll Wheel: ${dir > 0 ? 'Increasing' : 'Decreasing'} Tank ${tank.id}`);
         break;
       }
     }
-  });
+  }, { passive: false });
 
   // Resize canvas cleanly for HiDPI
   function resizeCanvas() {
@@ -213,6 +369,28 @@
 
   function updatePhysics(dt) {
     state.time += dt;
+
+    // Continuous hold-to-adjust for keyboard & mouse valves
+    const rampRate = state.pressedKeys.has('shift') ? 14 : 36; // kPa per second
+    let aDir = 0;
+    let bDir = 0;
+    if (state.pressedKeys.has('q')) aDir += 1;
+    if (state.pressedKeys.has('a')) aDir -= 1;
+    if (state.pressedKeys.has('e')) bDir += 1;
+    if (state.pressedKeys.has('d')) bDir -= 1;
+    if (state.heldValve) {
+      if (state.heldValve.tank === 'A') aDir += state.heldValve.dir;
+      if (state.heldValve.tank === 'B') bDir += state.heldValve.dir;
+    }
+
+    if (aDir !== 0) {
+      adjustPressure('A', Math.sign(aDir) * rampRate * dt);
+      state.valveAngleA += Math.sign(aDir) * dt * 5;
+    }
+    if (bDir !== 0) {
+      adjustPressure('B', Math.sign(bDir) * rampRate * dt);
+      state.valveAngleB += Math.sign(bDir) * dt * 5;
+    }
 
     // Smooth tank pressure approach
     state.pA += (state.targetPA - state.pA) * Math.min(1, dt * 6);
@@ -485,23 +663,56 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
+    // Record tank bounds for mouse-wheel interaction
+    state.tankBounds.push({ id: tankId, x, y, w, h });
+
     // Interactive on-canvas valves (+ Pump / - Vent)
-    const pumpSpot = { x: x + w * 0.3, y: y + h - 14, r: 12, tank: tankId, delta: 5 };
-    const ventSpot = { x: x + w * 0.7, y: y + h - 14, r: 12, tank: tankId, delta: -5 };
+    const pumpKey = tankId === 'A' ? 'Q' : 'E';
+    const ventKey = tankId === 'A' ? 'A' : 'D';
+    const pumpSpot = { x: x + w * 0.3, y: y + h - 14, r: 14, tank: tankId, delta: 5, key: pumpKey };
+    const ventSpot = { x: x + w * 0.7, y: y + h - 14, r: 14, tank: tankId, delta: -5, key: ventKey };
     state.valveHotspots.push(pumpSpot, ventSpot);
 
-    drawValveButton(pumpSpot.x, pumpSpot.y, pumpSpot.r, '+', '#10b981');
-    drawValveButton(ventSpot.x, ventSpot.y, ventSpot.r, '−', '#f59e0b');
+    const angle = tankId === 'A' ? state.valveAngleA : state.valveAngleB;
+    drawValveButton(pumpSpot, '+', '#10b981', angle);
+    drawValveButton(ventSpot, '−', '#f59e0b', angle);
   }
 
-  function drawValveButton(vx, vy, r, symbol, color) {
-    ctx.fillStyle = '#0f1822';
+  function drawValveButton(spot, symbol, color, wheelAngle) {
+    const { x: vx, y: vy, r, tank, delta, key } = spot;
+    const isHovered =
+      state.hoveredValve &&
+      state.hoveredValve.tank === tank &&
+      Math.sign(state.hoveredValve.delta) === Math.sign(delta);
+    const isHeld =
+      (state.heldValve && state.heldValve.tank === tank && state.heldValve.dir === Math.sign(delta)) ||
+      state.pressedKeys.has(key.toLowerCase());
+
+    ctx.save();
+    if (isHovered || isHeld) {
+      ctx.shadowColor = color;
+      ctx.shadowBlur = isHeld ? 14 : 9;
+    }
+
+    // Rotating valve wheel spokes
+    ctx.strokeStyle = isHeld ? '#f8fafc' : 'rgba(148, 163, 184, 0.35)';
+    ctx.lineWidth = 1.5;
+    for (let i = 0; i < 4; i++) {
+      const a = wheelAngle + (i * Math.PI) / 2;
+      ctx.beginPath();
+      ctx.moveTo(vx, vy);
+      ctx.lineTo(vx + Math.cos(a) * (r - 2), vy + Math.sin(a) * (r - 2));
+      ctx.stroke();
+    }
+
+    ctx.fillStyle = isHeld ? '#1e2f40' : '#0f1822';
     ctx.strokeStyle = color;
-    ctx.lineWidth = 2;
+    ctx.lineWidth = isHovered || isHeld ? 2.5 : 2;
     ctx.beginPath();
     ctx.arc(vx, vy, r, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.restore();
 
     ctx.fillStyle = '#f8fafc';
     ctx.font = 'bold 14px Consolas, monospace';
@@ -509,6 +720,11 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(symbol, vx, vy + 1);
     ctx.textBaseline = 'alphabetic';
+
+    // Keybind hint below valve wheel
+    ctx.fillStyle = isHeld ? color : '#7f97ad';
+    ctx.font = 'bold 9px Consolas, monospace';
+    ctx.fillText(`[${key}]`, vx, vy + r + 11);
   }
 
   function drawPipeConnection(x1, y1, x2, y2, midX, color) {
@@ -717,6 +933,7 @@
     const floorY = h * 0.82;
 
     state.valveHotspots = [];
+    state.tankBounds = [];
 
     drawTrenchEnvironment(w, h);
 

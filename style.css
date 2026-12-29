@@ -298,12 +298,26 @@ html, body {
   color: #d8e6f3;
   border: 1px solid #263b50;
   border-radius: 3px;
-  padding: 5px 0;
+  padding: 5px 4px;
   font-family: var(--font-mono);
   font-size: 11px;
   font-weight: 600;
   cursor: pointer;
-  transition: background 0.12s, border-color 0.12s;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+
+.ctrl-btn kbd {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  padding: 1px 4px;
+  border-radius: 2px;
+  background: #0a121a;
+  border: 1px solid #2d455c;
+  color: #94a3b8;
 }
 
 .ctrl-btn:hover {
@@ -311,7 +325,11 @@ html, body {
   border-color: var(--cyan);
 }
 
+.ctrl-btn.active,
 .ctrl-btn:active {
+  background: rgba(34, 211, 238, 0.2);
+  border-color: var(--cyan);
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.35);
   transform: translateY(1px);
 }
 
@@ -424,6 +442,51 @@ html, body {
   width: 100%;
   padding: 5px 8px;
   font-size: 10.5px;
+}
+
+.controls-telemetry {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.controls-telemetry.hidden {
+  display: none;
+}
+
+.telemetry-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.key-pill {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  padding: 3px 6px;
+  border-radius: 3px;
+  background: #0c141d;
+  border: 1px solid #263b50;
+  color: #7f97ad;
+  transition: background 0.1s, color 0.1s, border-color 0.1s;
+}
+
+.key-pill.active {
+  background: rgba(34, 211, 238, 0.22);
+  border-color: var(--cyan);
+  color: #f8fafc;
+  box-shadow: 0 0 8px rgba(34, 211, 238, 0.35);
+}
+
+.telemetry-status {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: #94a3b8;
+  min-height: 14px;
 }
 
 /* Instructions Panel */

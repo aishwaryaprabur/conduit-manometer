@@ -13,10 +13,11 @@
       <div class="hud-title-group">
         <div class="phase-switcher" role="tablist" aria-label="Training Phases">
           <button class="phase-tab" id="tab-phase-1" data-phase="1" role="tab" aria-selected="false">PHASE 01</button>
-          <button class="phase-tab active" id="tab-phase-2" data-phase="2" role="tab" aria-selected="true">PHASE 02</button>
+          <button class="phase-tab" id="tab-phase-2" data-phase="2" role="tab" aria-selected="false">PHASE 02</button>
+          <button class="phase-tab active" id="tab-phase-3" data-phase="3" role="tab" aria-selected="true">PHASE 03</button>
         </div>
         <div>
-          <h1 id="header-title">MANOMETER INTRODUCTION</h1>
+          <h1 id="header-title">BASIC PLAYER CONTROLS</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -54,8 +55,8 @@
               <div class="gauge-bar-fill bar-cyan" id="bar-pa" style="width: 50%"></div>
             </div>
             <div class="valve-controls">
-              <button class="ctrl-btn" data-tank="A" data-delta="-5" title="Vent Tank A (-5 kPa)">− VENT</button>
-              <button class="ctrl-btn" data-tank="A" data-delta="5" title="Pressurize Tank A (+5 kPa)">+ PUMP</button>
+              <button class="ctrl-btn" id="btn-a-vent" data-tank="A" data-delta="-5" title="Vent Tank A (Hold or press A)">− VENT <kbd>A</kbd></button>
+              <button class="ctrl-btn" id="btn-a-pump" data-tank="A" data-delta="5" title="Pressurize Tank A (Hold or press Q)">+ PUMP <kbd>Q</kbd></button>
             </div>
           </div>
 
@@ -66,8 +67,8 @@
               <div class="gauge-bar-fill bar-amber" id="bar-pb" style="width: 50%"></div>
             </div>
             <div class="valve-controls">
-              <button class="ctrl-btn" data-tank="B" data-delta="-5" title="Vent Tank B (-5 kPa)">− VENT</button>
-              <button class="ctrl-btn" data-tank="B" data-delta="5" title="Pressurize Tank B (+5 kPa)">+ PUMP</button>
+              <button class="ctrl-btn" id="btn-b-vent" data-tank="B" data-delta="-5" title="Vent Tank B (Hold or press D)">− VENT <kbd>D</kbd></button>
+              <button class="ctrl-btn" id="btn-b-pump" data-tank="B" data-delta="5" title="Pressurize Tank B (Hold or press E)">+ PUMP <kbd>E</kbd></button>
             </div>
           </div>
         </div>
@@ -90,17 +91,27 @@
           </div>
         </div>
 
-        <!-- Training Objective / Phase 2 Identification -->
+        <!-- Training Objective / Phase 2 Identification / Phase 3 Controls -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 2 // IDENTIFY UNEQUAL PRESSURE</span>
-            <span id="drill-progress">LIVE DEMO</span>
+            <span id="drill-title">PHASE 3 // VALVE CONTROLS</span>
+            <span id="drill-progress">INTERACTIVE</span>
           </div>
           <p id="drill-text">
-            Notice the two liquid columns are at different heights. The <strong>lower</strong> column indicates the
-            <strong>higher</strong> pressure side.
+            Operate the manometer valves using <strong>Keyboard</strong> or <strong>Mouse</strong> (click, hold, or scroll wheel over a tank).
           </p>
-          <div class="identify-box" id="identify-box">
+          <div class="controls-telemetry" id="controls-telemetry">
+            <div class="telemetry-row">
+              <span class="key-pill" id="key-q">Q</span>
+              <span class="key-pill" id="key-a">A</span>
+              <span class="key-pill" id="key-e">E</span>
+              <span class="key-pill" id="key-d">D</span>
+              <span class="key-pill" id="key-r">R</span>
+              <span class="key-pill" id="key-shift">SHIFT (FINE)</span>
+            </div>
+            <div class="telemetry-status" id="input-status-text">Ready — click/hold valves, scroll, or press keys.</div>
+          </div>
+          <div class="identify-box hidden" id="identify-box">
             <div class="identify-prompt">Which side has HIGHER pressure right now?</div>
             <div class="identify-actions">
               <button class="id-btn" data-guess="A">TANK A (LEFT)</button>
@@ -122,25 +133,24 @@
         </div>
         <div class="instructions-body">
           <p>
-            The <strong>U-Shaped Manometer</strong> compares pressure between <strong>Tank A</strong> and
-            <strong>Tank B</strong> using two connected liquid columns.
+            Operate the <strong>Tank A</strong> and <strong>Tank B</strong> manometer valves to increase or decrease
+            pressure in real time.
           </p>
           <ul>
             <li>
-              <strong>Identifying Unequal Pressure:</strong> When pressures differ, the liquid columns sit at
-              <strong>different heights</strong> (<code>Δh ≠ 0</code>).
+              <strong>Mouse Controls:</strong> Click or <strong>press &amp; hold</strong> any <code>+ PUMP</code> /
+              <code>− VENT</code> button or on-canvas valve wheel to ramp pressure smoothly.
             </li>
             <li>
-              <strong>Which Side is Higher?</strong> Higher gas pressure pushes down harder—so the tank connected to the
-              <strong>lower liquid column</strong> has the <strong>higher pressure</strong>.
+              <strong>Mouse Wheel:</strong> Hover over <strong>Tank A</strong> or <strong>Tank B</strong> on the canvas
+              and scroll up/down to adjust its pressure.
             </li>
             <li>
-              <strong>Equal Pressure:</strong> When both columns align with the dashed <code>0 cm</code> baseline,
-              pressures are equal (<code>Pₐ = P_b</code>).
+              <strong>Keyboard Controls:</strong> Hold <code>Q / A</code> for Tank A, <code>E / D</code> for Tank B,
+              <code>R</code> to equalize. Hold <code>Shift</code> for fine-grained adjustment.
             </li>
             <li>
-              <strong>Controls:</strong> Use <code>+ PUMP</code> / <code>− VENT</code>, click tank valves, or press
-              <code>Q/A</code> (Tank A), <code>E/D</code> (Tank B), <code>R</code> (Equalize).
+              <strong>U-Tube Response:</strong> Higher pressure pushes its liquid column lower; lower pressure rises.
             </li>
           </ul>
         </div>
