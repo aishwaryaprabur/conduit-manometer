@@ -36,6 +36,7 @@
   const tabPhase13 = document.getElementById('tab-phase-13');
   const tabPhase14 = document.getElementById('tab-phase-14');
   const tabPhase15 = document.getElementById('tab-phase-15');
+  const tabPhase17 = document.getElementById('tab-phase-17');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -95,6 +96,21 @@
   const timingTgtB = document.getElementById('timing-tgt-b');
   const timingMatchBadge = document.getElementById('timing-match-badge');
   const multitankBox = document.getElementById('multitank-box');
+  const finalRelayBox = document.getElementById('final-relay-box');
+  const relayDiffReadouts = {
+    ab: document.getElementById('relay-dp-ab'),
+    bc: document.getElementById('relay-dp-bc'),
+    cd: document.getElementById('relay-dp-cd')
+  };
+  const relayDiffBadges = {
+    ab: document.getElementById('relay-badge-ab'),
+    bc: document.getElementById('relay-badge-bc'),
+    cd: document.getElementById('relay-badge-cd')
+  };
+  const relayHoldLabel = document.getElementById('relay-hold-label');
+  const relayHoldPct = document.getElementById('relay-hold-pct');
+  const barRelayHold = document.getElementById('bar-relay-hold');
+  const relayResult = document.getElementById('relay-result');
   const readoutPc = document.getElementById('readout-pc');
   const readoutPd = document.getElementById('readout-pd');
   const mtBadges = {
@@ -170,6 +186,9 @@
     lockedTank: 'A',
     timingClearedCount: 0,
     timingSolved: false,
+    finalRelayHold: 0,
+    finalRelaySolved: false,
+    relayFlows: [0, 0, 0],
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -244,6 +263,10 @@
   function equalizePressures() {
     state.targetPA = BASE_P;
     state.targetPB = BASE_P;
+    if (state.phase === 17) {
+      state.targetPC = BASE_P;
+      state.targetPD = BASE_P;
+    }
     identifyFeedback.textContent = '';
     identifyFeedback.className = 'identify-feedback';
   }
@@ -705,6 +728,56 @@
     drillProgress.textContent = `${safeCount} / 4 SAFE`;
   }
 
+  const FINAL_RELAY_TARGETS = [18, -22, 16];
+
+  function startFinalRelay() {
+    state.pA = 142;
+    state.pB = 82;
+    state.pC = 92;
+    state.pD = 144;
+    state.targetPA = 142;
+    state.targetPB = 82;
+    state.targetPC = 92;
+    state.targetPD = 144;
+    state.finalRelayHold = 0;
+    state.finalRelaySolved = false;
+    state.relayFlows = [0, 0, 0];
+    updateFinalRelayUI();
+  }
+
+  function updateFinalRelayUI() {
+    if (!relayDiffReadouts.ab) return;
+    const differences = [
+      state.pA - state.pB,
+      state.pB - state.pC,
+      state.pC - state.pD
+    ];
+    const allMatched = differences.every((difference, index) =>
+      Math.abs(difference - FINAL_RELAY_TARGETS[index]) <= 3
+    );
+
+    differences.forEach((difference, index) => {
+      const key = ['ab', 'bc', 'cd'][index];
+      relayDiffReadouts[key].textContent = `${difference >= 0 ? '+' : ''}${difference.toFixed(1)} kPa`;
+      relayDiffBadges[key].textContent = Math.abs(difference - FINAL_RELAY_TARGETS[index]) <= 3 ? '✓ MATCH' : 'ADJUST';
+      relayDiffBadges[key].classList.toggle('locked', Math.abs(difference - FINAL_RELAY_TARGETS[index]) <= 3);
+    });
+
+    const holdPercent = state.finalRelaySolved ? 100 : Math.min(100, Math.round((state.finalRelayHold / 1.5) * 100));
+    relayHoldPct.textContent = `${holdPercent}%`;
+    barRelayHold.style.width = `${holdPercent}%`;
+    relayHoldLabel.textContent = state.finalRelaySolved ? '✓ ALL THREE LOOPS STABLE!' : 'STABILIZE ALL THREE LOOPS';
+    relayResult.classList.remove('win', 'lose');
+    if (state.finalRelaySolved) {
+      relayResult.classList.add('win');
+      relayResult.textContent = '✓ FINAL RELAY ONLINE — CASCADE BALANCED!';
+      drillProgress.textContent = 'RELAY ONLINE';
+    } else {
+      relayResult.textContent = 'ACTIVE — TRIM THE THREE PRESSURE LOOPS.';
+      drillProgress.textContent = `${Math.round(holdPercent)}% STABLE`;
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -722,6 +795,7 @@
     tabPhase13.classList.toggle('active', phaseNum === 13);
     tabPhase14.classList.toggle('active', phaseNum === 14);
     tabPhase15.classList.toggle('active', phaseNum === 15);
+    tabPhase17.classList.toggle('active', phaseNum === 17);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -737,6 +811,7 @@
     tabPhase13.setAttribute('aria-selected', String(phaseNum === 13));
     tabPhase14.setAttribute('aria-selected', String(phaseNum === 14));
     tabPhase15.setAttribute('aria-selected', String(phaseNum === 15));
+    tabPhase17.setAttribute('aria-selected', String(phaseNum === 17));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -752,6 +827,7 @@
     surgeBox.classList.toggle('hidden', phaseNum !== 13);
     surgeTimingBox.classList.toggle('hidden', phaseNum !== 14);
     multitankBox.classList.toggle('hidden', phaseNum !== 15);
+    finalRelayBox.classList.toggle('hidden', phaseNum !== 17);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -854,12 +930,18 @@
       drillText.innerHTML =
         'During a voltage surge, one tank\'s valves are temporarily <strong>LOCKED</strong>! Time your adjustments between surges to hit both targets.';
       startSurgeTimingChallenge();
-    } else {
+    } else if (phaseNum === 15) {
       headerTitle.textContent = 'MULTIPLE TANK MANAGEMENT';
       drillTitle.textContent = 'PHASE 15 // MULTIPLE TANKS';
       drillText.innerHTML =
         'Manage all 4 linked tanks (<code>C↔A</code> and <code>B↔D</code>), each with its own safe pressure range. Keep the entire system safe!';
       startMultiTankPhase();
+    } else if (phaseNum === 17) {
+      headerTitle.textContent = 'FINAL SUBSTATION RELAY';
+      drillTitle.textContent = 'PHASE 17 // ADVANCED RELAY CASCADE';
+      drillText.innerHTML =
+        'The final relay links four pressure tanks through three U-tube manometers. Tune the adjacent pressure differences to the specified signed values and hold all loops stable.';
+      startFinalRelay();
     }
   }
 
@@ -934,7 +1016,9 @@
   tabPhase13.addEventListener('click', () => setPhase(13));
   tabPhase14.addEventListener('click', () => setPhase(14));
   tabPhase15.addEventListener('click', () => setPhase(15));
+  tabPhase17.addEventListener('click', () => setPhase(17));
   document.getElementById('btn-reset-multi').addEventListener('click', startMultiTankPhase);
+  document.getElementById('btn-restart-relay').addEventListener('click', startFinalRelay);
   document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
@@ -1122,6 +1206,8 @@
     const rampRate = state.pressedKeys.has('shift') ? 14 : 36; // kPa per second
     let aDir = 0;
     let bDir = 0;
+    let cDir = 0;
+    let dDir = 0;
     if (state.pressedKeys.has('q')) aDir += 1;
     if (state.pressedKeys.has('a')) aDir -= 1;
     if (state.pressedKeys.has('e')) bDir += 1;
@@ -1129,6 +1215,8 @@
     if (state.heldValve) {
       if (state.heldValve.tank === 'A') aDir += state.heldValve.dir;
       if (state.heldValve.tank === 'B') bDir += state.heldValve.dir;
+      if (state.heldValve.tank === 'C') cDir += state.heldValve.dir;
+      if (state.heldValve.tank === 'D') dDir += state.heldValve.dir;
     }
 
     if (aDir !== 0) {
@@ -1138,6 +1226,14 @@
     if (bDir !== 0) {
       adjustPressure('B', Math.sign(bDir) * rampRate * dt);
       state.valveAngleB += Math.sign(bDir) * dt * 5;
+    }
+    if (cDir !== 0) {
+      adjustPressure('C', Math.sign(cDir) * rampRate * dt);
+      state.valveAngleC += Math.sign(cDir) * dt * 5;
+    }
+    if (dDir !== 0) {
+      adjustPressure('D', Math.sign(dDir) * rampRate * dt);
+      state.valveAngleD += Math.sign(dDir) * dt * 5;
     }
 
     // Phase 5 & 12: Coupled dual-tank pressure transfer via linking plasma conduit
@@ -1172,6 +1268,36 @@
     // Smooth tank pressure approach
     state.pA += (state.targetPA - state.pA) * Math.min(1, dt * 6);
     state.pB += (state.targetPB - state.pB) * Math.min(1, dt * 6);
+    state.pC += (state.targetPC - state.pC) * Math.min(1, dt * 6);
+    state.pD += (state.targetPD - state.pD) * Math.min(1, dt * 6);
+
+    if (state.phase === 17) {
+      const flowAB = (state.pA - state.pB) * 0.1;
+      const flowBC = (state.pB - state.pC) * 0.1;
+      const flowCD = (state.pC - state.pD) * 0.1;
+      state.relayFlows = [flowAB, flowBC, flowCD];
+      state.pA = clamp(state.pA - flowAB * dt, MIN_P, MAX_P);
+      state.pB = clamp(state.pB + (flowAB - flowBC) * dt, MIN_P, MAX_P);
+      state.pC = clamp(state.pC + (flowBC - flowCD) * dt, MIN_P, MAX_P);
+      state.pD = clamp(state.pD + flowCD * dt, MIN_P, MAX_P);
+
+      if (!state.finalRelaySolved) {
+        const differences = [state.pA - state.pB, state.pB - state.pC, state.pC - state.pD];
+        const allMatched = differences.every((difference, index) =>
+          Math.abs(difference - FINAL_RELAY_TARGETS[index]) <= 3
+        );
+        const pressuresSafe = [state.pA, state.pB, state.pC, state.pD].every(
+          (pressure) => pressure >= SAFE_MIN && pressure <= SAFE_MAX
+        );
+        if (allMatched && pressuresSafe) {
+          state.finalRelayHold += dt;
+          if (state.finalRelayHold >= 1.5) state.finalRelaySolved = true;
+        } else {
+          state.finalRelayHold = Math.max(0, state.finalRelayHold - dt * 1.5);
+        }
+      }
+      updateFinalRelayUI();
+    }
 
     const dp = state.pA - state.pB;
     const targetDh = dp * FLUID_FACTOR;
@@ -1835,13 +1961,13 @@
     state.tankBounds.push({ id: tankId, x, y, w, h });
 
     // Interactive on-canvas valves (+ Pump / - Vent)
-    const pumpKey = tankId === 'A' ? 'Q' : 'E';
-    const ventKey = tankId === 'A' ? 'A' : 'D';
+    const pumpKey = tankId === 'A' ? 'Q' : tankId === 'B' ? 'E' : `${tankId}+`;
+    const ventKey = tankId === 'A' ? 'A' : tankId === 'B' ? 'D' : `${tankId}−`;
     const pumpSpot = { x: x + w * 0.3, y: y + h - 14, r: 14, tank: tankId, delta: 5, key: pumpKey };
     const ventSpot = { x: x + w * 0.7, y: y + h - 14, r: 14, tank: tankId, delta: -5, key: ventKey };
     state.valveHotspots.push(pumpSpot, ventSpot);
 
-    const angle = tankId === 'A' ? state.valveAngleA : state.valveAngleB;
+    const angle = state[`valveAngle${tankId}`];
     drawValveButton(pumpSpot, '+', '#10b981', angle);
     drawValveButton(ventSpot, '−', '#f59e0b', angle);
 
@@ -1931,7 +2057,7 @@
     ctx.globalAlpha = 1;
   }
 
-  function drawUTubeManometer(cx, topY, tubeHeight, tubeSpan, dh) {
+  function drawUTubeManometer(cx, topY, tubeHeight, tubeSpan, dh, label = 'U-TUBE MANOMETER') {
     const leftX = cx - tubeSpan / 2;
     const rightX = cx + tubeSpan / 2;
     const bottomY = topY + tubeHeight;
@@ -1951,7 +2077,7 @@
     ctx.fillStyle = '#94a3b8';
     ctx.font = 'bold 11px Consolas, monospace';
     ctx.textAlign = 'center';
-    ctx.fillText('U-TUBE MANOMETER', cx, topY - 8);
+    ctx.fillText(label, cx, topY - 8);
 
     // Graduated scale ticks between the two legs
     const midLevelY = topY + tubeHeight * 0.52;
@@ -2238,6 +2364,11 @@
 
     drawTrenchEnvironment(w, h);
 
+    if (state.phase === 17) {
+      drawFinalRelayEnvironment(w, h);
+      return;
+    }
+
     const dp = state.pA - state.pB;
     drawPlasmaConduits(w, h, cx, floorY, dp);
 
@@ -2335,6 +2466,81 @@
         ctx.fill();
       }
       ctx.restore();
+    }
+  }
+
+  function drawFinalRelayEnvironment(w, h) {
+    const floorY = h * 0.82;
+    const leftEdge = Math.min(92, w * 0.08);
+    const rightEdge = Math.max(leftEdge + 270, w - 345);
+    const step = (rightEdge - leftEdge) / 3;
+    const tankW = Math.min(104, step * 0.52);
+    const tankH = Math.min(190, h * 0.29);
+    const tankY = floorY - tankH - 18;
+    const centers = [0, 1, 2, 3].map((index) => leftEdge + step * index);
+    const tankXs = centers.map((center) => center - tankW / 2);
+    const tubeSpan = Math.min(72, step * 0.35);
+    const tubeHeight = Math.min(96, h * 0.16);
+    const tubeTopY = tankY - tubeHeight - tubeSpan / 2 - 60;
+    const pressures = [state.pA, state.pB, state.pC, state.pD];
+    const tankIds = ['A', 'B', 'C', 'D'];
+    const tankColors = ['#22d3ee', '#f59e0b', '#a78bfa', '#34d399'];
+    const differentials = [
+      state.pA - state.pB,
+      state.pB - state.pC,
+      state.pC - state.pD
+    ];
+
+    ctx.fillStyle = 'rgba(8, 15, 23, 0.85)';
+    ctx.strokeStyle = 'rgba(34, 211, 238, 0.45)';
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(w * 0.23, 18, w * 0.42, 30, 5);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#a5f3fc';
+    ctx.font = 'bold 12px Consolas, monospace';
+    ctx.textAlign = 'center';
+    ctx.fillText('FINAL SUBSTATION  //  SERIES PRESSURE RELAY', w * 0.44, 38);
+
+    // Four tanks share one live manifold, with each adjacent pair measured independently.
+    const manifoldY = floorY - 28;
+    drawSingleConduit(centers[0], manifoldY, centers[3], manifoldY, 12, '#a78bfa', 'rgba(167, 139, 250, 0.45)', 0);
+    for (let index = 0; index < 3; index++) {
+      const leftLegX = (centers[index] + centers[index + 1]) / 2 - tubeSpan / 2;
+      const rightLegX = (centers[index] + centers[index + 1]) / 2 + tubeSpan / 2;
+      drawPipeConnection(tankXs[index] + tankW, tankY + 34, leftLegX, tubeTopY, leftLegX, tankColors[index]);
+      drawPipeConnection(rightLegX, tubeTopY, tankXs[index + 1], tankY + 34, rightLegX, tankColors[index + 1]);
+
+      const flow = state.relayFlows[index];
+      const arrow = Math.abs(flow) < 0.35 ? '↔' : flow > 0 ? '➜' : '⬅';
+      ctx.fillStyle = Math.abs(flow) < 0.35 ? '#94a3b8' : flow > 0 ? '#22d3ee' : '#f59e0b';
+      ctx.font = 'bold 13px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(arrow, (centers[index] + centers[index + 1]) / 2, manifoldY + 5);
+
+      const label = `LOOP ${tankIds[index]}-${tankIds[index + 1]}  ΔP ${differentials[index] >= 0 ? '+' : ''}${differentials[index].toFixed(0)}`;
+      drawUTubeManometer(
+        (centers[index] + centers[index + 1]) / 2,
+        tubeTopY,
+        tubeHeight,
+        tubeSpan,
+        differentials[index] * FLUID_FACTOR,
+        label
+      );
+    }
+
+    for (let index = 0; index < 4; index++) {
+      drawPressureTank(
+        tankXs[index],
+        tankY,
+        tankW,
+        tankH,
+        pressures[index],
+        `TANK ${tankIds[index]}`,
+        tankColors[index],
+        tankIds[index]
+      );
     }
   }
 
