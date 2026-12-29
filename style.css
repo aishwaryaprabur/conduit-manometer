@@ -334,6 +334,16 @@ html, body {
   transform: translateY(1px);
 }
 
+.ctrl-btn.locked-out {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.55);
+  color: #fca5a5;
+  opacity: 0.65;
+  cursor: not-allowed;
+  box-shadow: none;
+  transform: none;
+}
+
 .diff-readout-box {
   margin: 4px 14px 10px;
   padding: 10px;
@@ -750,6 +760,19 @@ html, body {
 }
 
 .surge-box.hidden {
+  display: none;
+}
+
+.surge-timing-box {
+  margin-top: 9px;
+  padding-top: 9px;
+  border-top: 1px solid rgba(34, 211, 238, 0.22);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.surge-timing-box.hidden {
   display: none;
 }
 

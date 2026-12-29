@@ -34,6 +34,7 @@
   const tabPhase11 = document.getElementById('tab-phase-11');
   const tabPhase12 = document.getElementById('tab-phase-12');
   const tabPhase13 = document.getElementById('tab-phase-13');
+  const tabPhase14 = document.getElementById('tab-phase-14');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -86,6 +87,12 @@
   const surgeLightPill = document.getElementById('surge-light-pill');
   const surgeStateLabel = document.getElementById('surge-state-label');
   const surgeCountdownEl = document.getElementById('surge-countdown');
+  const surgeTimingBox = document.getElementById('surge-timing-box');
+  const timingSurgePill = document.getElementById('timing-surge-pill');
+  const timingLockLabel = document.getElementById('timing-lock-label');
+  const timingTgtA = document.getElementById('timing-tgt-a');
+  const timingTgtB = document.getElementById('timing-tgt-b');
+  const timingMatchBadge = document.getElementById('timing-match-badge');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -117,7 +124,7 @@
 
   // Simulation state
   const state = {
-    phase: 13,
+    phase: 14,
     pA: BASE_P,
     pB: BASE_P,
     targetPA: BASE_P,
@@ -146,6 +153,9 @@
     missionTarget: 125,
     surgePhase: 'warning',
     surgeTimer: 2.5,
+    lockedTank: 'A',
+    timingClearedCount: 0,
+    timingSolved: false,
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -198,7 +208,12 @@
     return Math.max(min, Math.min(max, val));
   }
 
+  function isTankLocked(tank) {
+    return state.phase === 14 && state.surgePhase === 'surge' && state.lockedTank === tank;
+  }
+
   function adjustPressure(tank, delta) {
+    if (isTankLocked(tank)) return;
     if (tank === 'A') {
       state.targetPA = clamp(state.targetPA + delta, MIN_P, MAX_P);
     } else if (tank === 'B') {
@@ -564,6 +579,66 @@
     }
   }
 
+  function startSurgeTimingChallenge() {
+    const pairs = [
+      [132, 88],
+      [78, 136],
+      [146, 94],
+      [86, 128]
+    ];
+    const pick = pairs[Math.floor(Math.random() * pairs.length)];
+    state.indepTargetA = pick[0];
+    state.indepTargetB = pick[1];
+    state.surgePhase = 'nominal';
+    state.surgeTimer = 3.0;
+    state.lockedTank = 'A';
+    state.timingSolved = false;
+    state.pA = BASE_P;
+    state.pB = BASE_P;
+    state.targetPA = BASE_P;
+    state.targetPB = BASE_P;
+    updateSurgeTimingUI();
+  }
+
+  function updateSurgeTimingUI() {
+    if (!timingSurgePill) return;
+    timingSurgePill.classList.remove('nominal', 'warning', 'surge');
+    timingSurgePill.classList.add(state.surgePhase);
+
+    if (state.surgePhase === 'nominal') {
+      timingSurgePill.textContent = `● NOMINAL (${state.surgeTimer.toFixed(1)}s)`;
+      timingLockLabel.textContent = 'NONE (ALL OPEN)';
+      timingLockLabel.style.color = '#34d399';
+    } else if (state.surgePhase === 'warning') {
+      timingSurgePill.textContent = `⚠ WARNING (${state.surgeTimer.toFixed(1)}s)`;
+      timingLockLabel.textContent = `NEXT LOCK: TANK ${state.lockedTank}`;
+      timingLockLabel.style.color = '#fbbf24';
+    } else {
+      timingSurgePill.textContent = `⚡ SURGE (${state.surgeTimer.toFixed(1)}s)`;
+      timingLockLabel.textContent = `🔒 TANK ${state.lockedTank} LOCKED`;
+      timingLockLabel.style.color = '#fca5a5';
+    }
+
+    timingTgtA.textContent = state.indepTargetA.toFixed(0);
+    timingTgtB.textContent = state.indepTargetB.toFixed(0);
+
+    const okA = Math.abs(state.pA - state.indepTargetA) <= 2.0;
+    const okB = Math.abs(state.pB - state.indepTargetB) <= 2.0;
+    if (okA && okB) {
+      if (!state.timingSolved) {
+        state.timingSolved = true;
+        state.timingClearedCount += 1;
+        drillProgress.textContent = `CLEARED: ${state.timingClearedCount}`;
+      }
+      timingMatchBadge.textContent = '✓ LOCKED!';
+      timingMatchBadge.classList.add('locked');
+    } else {
+      state.timingSolved = false;
+      timingMatchBadge.textContent = 'ADJUST';
+      timingMatchBadge.classList.remove('locked');
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -579,6 +654,7 @@
     tabPhase11.classList.toggle('active', phaseNum === 11);
     tabPhase12.classList.toggle('active', phaseNum === 12);
     tabPhase13.classList.toggle('active', phaseNum === 13);
+    tabPhase14.classList.toggle('active', phaseNum === 14);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
@@ -592,6 +668,7 @@
     tabPhase11.setAttribute('aria-selected', String(phaseNum === 11));
     tabPhase12.setAttribute('aria-selected', String(phaseNum === 12));
     tabPhase13.setAttribute('aria-selected', String(phaseNum === 13));
+    tabPhase14.setAttribute('aria-selected', String(phaseNum === 14));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
@@ -605,6 +682,7 @@
     limvisBox.classList.toggle('hidden', phaseNum !== 11);
     missionBox.classList.toggle('hidden', phaseNum !== 12);
     surgeBox.classList.toggle('hidden', phaseNum !== 13);
+    surgeTimingBox.classList.toggle('hidden', phaseNum !== 14);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -694,12 +772,19 @@
       drillText.innerHTML =
         'Linked tanks + rising fog! Balance both tanks (<code>|ΔP| ≤ 2.0</code>) at the target reading (<strong id="mission-tgt-text">125 kPa</strong>) before time runs out.';
       startTimedMission();
-    } else {
+    } else if (phaseNum === 13) {
       headerTitle.textContent = 'VOLTAGE SURGE INTRODUCTION';
       drillTitle.textContent = 'PHASE 13 // VOLTAGE SURGE';
       drillText.innerHTML =
         'Watch the <strong>Warning Lights</strong> along the plasma conduits! Flashing amber/red beacons alert you before an arcing voltage surge strikes.';
       startSurgeIntro();
+    } else {
+      headerTitle.textContent = 'SURGE TIMING MECHANIC';
+      drillTitle.textContent = 'PHASE 14 // SURGE TIMING';
+      drillProgress.textContent = `CLEARED: ${state.timingClearedCount}`;
+      drillText.innerHTML =
+        'During a voltage surge, one tank\'s valves are temporarily <strong>LOCKED</strong>! Time your adjustments between surges to hit both targets.';
+      startSurgeTimingChallenge();
     }
   }
 
@@ -772,6 +857,8 @@
   tabPhase11.addEventListener('click', () => setPhase(11));
   tabPhase12.addEventListener('click', () => setPhase(12));
   tabPhase13.addEventListener('click', () => setPhase(13));
+  tabPhase14.addEventListener('click', () => setPhase(14));
+  document.getElementById('btn-restart-timing').addEventListener('click', startSurgeTimingChallenge);
   document.getElementById('btn-retry-blowout').addEventListener('click', startBlowoutChallenge);
   document.getElementById('btn-reset-fog').addEventListener('click', resetFogEnvironment);
   document.getElementById('btn-restart-tracking').addEventListener('click', startTrackingDrill);
@@ -1218,6 +1305,44 @@
         state.targetPB = clamp(state.targetPB - 1.0 * dt, MIN_P, MAX_P);
       }
       updateSurgeUI();
+    } else if (state.phase === 14) {
+      state.surgeTimer -= dt;
+      if (state.surgeTimer <= 0) {
+        if (state.surgePhase === 'nominal') {
+          state.surgePhase = 'warning';
+          state.surgeTimer = 2.5;
+        } else if (state.surgePhase === 'warning') {
+          state.surgePhase = 'surge';
+          state.surgeTimer = 2.5;
+        } else {
+          state.surgePhase = 'nominal';
+          state.surgeTimer = 3.0;
+          state.lockedTank = state.lockedTank === 'A' ? 'B' : 'A';
+        }
+      }
+      updateSurgeTimingUI();
+      updateHUDLockouts();
+    }
+  }
+
+  function updateHUDLockouts() {
+    const lockA = isTankLocked('A');
+    const lockB = isTankLocked('B');
+    if (hudValveButtons['A+']) {
+      hudValveButtons['A+'].classList.toggle('locked-out', lockA);
+      hudValveButtons['A+'].disabled = lockA;
+    }
+    if (hudValveButtons['A-']) {
+      hudValveButtons['A-'].classList.toggle('locked-out', lockA);
+      hudValveButtons['A-'].disabled = lockA;
+    }
+    if (hudValveButtons['B+']) {
+      hudValveButtons['B+'].classList.toggle('locked-out', lockB);
+      hudValveButtons['B+'].disabled = lockB;
+    }
+    if (hudValveButtons['B-']) {
+      hudValveButtons['B-'].classList.toggle('locked-out', lockB);
+      hudValveButtons['B-'].disabled = lockB;
     }
   }
 
@@ -1338,8 +1463,8 @@
     // Vertical relay bus connecting lower conduit toward central manifold
     drawSingleConduit(cx, conduitY1, cx, floorY - 62, 14, plasmaColor, glowColor, absDp);
 
-    // Phase 13: Pre-surge warning lights & arcing voltage surges
-    if (state.phase === 13) {
+    // Phase 13 & 14: Pre-surge warning lights & arcing voltage surges
+    if (state.phase === 13 || state.phase === 14) {
       drawConduitSurgeEffects(w, cx, conduitY1, conduitY2);
     }
   }
@@ -1520,8 +1645,15 @@
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
 
-    // Phase 6, 9, 10, 11 & 12: Target pressure marker on tank sight glass
-    if (state.phase === 6 || state.phase === 9 || state.phase === 10 || state.phase === 11 || state.phase === 12) {
+    // Phase 6, 9, 10, 11, 12 & 14: Target pressure marker on tank sight glass
+    if (
+      state.phase === 6 ||
+      state.phase === 9 ||
+      state.phase === 10 ||
+      state.phase === 11 ||
+      state.phase === 12 ||
+      state.phase === 14
+    ) {
       const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
       const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
       const targetY = sgY + sgH - sgH * targetRatio;
@@ -1635,6 +1767,23 @@
     const angle = tankId === 'A' ? state.valveAngleA : state.valveAngleB;
     drawValveButton(pumpSpot, '+', '#10b981', angle);
     drawValveButton(ventSpot, '−', '#f59e0b', angle);
+
+    if (isTankLocked(tankId)) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(239, 68, 68, 0.25)';
+      ctx.strokeStyle = '#ef4444';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(x - 6, y + h - 34, w + 12, 24, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = '#fca5a5';
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('🔒 SURGE LOCKED', x + w / 2, y + h - 19);
+      ctx.restore();
+    }
   }
 
   function drawValveButton(spot, symbol, color, wheelAngle) {
