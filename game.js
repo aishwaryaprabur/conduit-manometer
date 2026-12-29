@@ -26,6 +26,7 @@
   const tabPhase3 = document.getElementById('tab-phase-3');
   const tabPhase4 = document.getElementById('tab-phase-4');
   const tabPhase5 = document.getElementById('tab-phase-5');
+  const tabPhase6 = document.getElementById('tab-phase-6');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
@@ -35,6 +36,12 @@
   const dualTankBox = document.getElementById('dual-tank-box');
   const flowDirLabel = document.getElementById('flow-dir-label');
   const btnToggleLink = document.getElementById('btn-toggle-link');
+  const indepBox = document.getElementById('indep-box');
+  const targetAVal = document.getElementById('target-a-val');
+  const targetBVal = document.getElementById('target-b-val');
+  const targetABadge = document.getElementById('target-a-badge');
+  const targetBBadge = document.getElementById('target-b-badge');
+  const indepFeedback = document.getElementById('indep-feedback');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -62,13 +69,17 @@
 
   // Simulation state
   const state = {
-    phase: 5,
+    phase: 6,
     pA: BASE_P,
     pB: BASE_P,
     targetPA: BASE_P,
     targetPB: BASE_P,
     conduitLinked: true,
     crossFlowRate: 0,
+    indepTargetA: 142,
+    indepTargetB: 86,
+    indepSolved: false,
+    indepClearedCount: 0,
     // Damped spring physics for manometer fluid displacement (cm)
     dh: 0,
     dhVel: 0,
@@ -165,6 +176,49 @@
     }
   }
 
+  function generateIndependentTargets() {
+    const pairs = [
+      [142, 86],
+      [74, 132],
+      [158, 114],
+      [92, 148],
+      [126, 68]
+    ];
+    const pick = pairs[Math.floor(Math.random() * pairs.length)];
+    state.indepTargetA = pick[0];
+    state.indepTargetB = pick[1];
+    state.indepSolved = false;
+    targetAVal.textContent = `${pick[0].toFixed(1)} kPa`;
+    targetBVal.textContent = `${pick[1].toFixed(1)} kPa`;
+    indepFeedback.textContent = '';
+    indepFeedback.className = 'identify-feedback';
+  }
+
+  function updateIndependentUI() {
+    if (!targetABadge) return;
+    const okA = Math.abs(state.pA - state.indepTargetA) <= 1.5;
+    const okB = Math.abs(state.pB - state.indepTargetB) <= 1.5;
+
+    targetABadge.textContent = okA ? '✓ LOCKED' : 'ADJUST';
+    targetABadge.classList.toggle('locked', okA);
+    targetBBadge.textContent = okB ? '✓ LOCKED' : 'ADJUST';
+    targetBBadge.classList.toggle('locked', okB);
+
+    if (okA && okB) {
+      if (!state.indepSolved) {
+        state.indepSolved = true;
+        state.indepClearedCount += 1;
+        drillProgress.textContent = `CLEARED: ${state.indepClearedCount}`;
+      }
+      indepFeedback.className = 'identify-feedback correct';
+      indepFeedback.textContent = '✓ Both independent tank targets locked!';
+    } else {
+      state.indepSolved = false;
+      indepFeedback.className = 'identify-feedback';
+      indepFeedback.textContent = 'Tune each tank separately (Shift = fine ±1 kPa).';
+    }
+  }
+
   function setPhase(phaseNum) {
     state.phase = phaseNum;
     tabPhase1.classList.toggle('active', phaseNum === 1);
@@ -172,16 +226,19 @@
     tabPhase3.classList.toggle('active', phaseNum === 3);
     tabPhase4.classList.toggle('active', phaseNum === 4);
     tabPhase5.classList.toggle('active', phaseNum === 5);
+    tabPhase6.classList.toggle('active', phaseNum === 6);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
     tabPhase4.setAttribute('aria-selected', String(phaseNum === 4));
     tabPhase5.setAttribute('aria-selected', String(phaseNum === 5));
+    tabPhase6.setAttribute('aria-selected', String(phaseNum === 6));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
     equalizeBox.classList.toggle('hidden', phaseNum !== 4);
     dualTankBox.classList.toggle('hidden', phaseNum !== 5);
+    indepBox.classList.toggle('hidden', phaseNum !== 6);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -215,7 +272,7 @@
       drillText.innerHTML =
         'Balance both U-tube liquid columns to the <strong>0 cm</strong> baseline (<code>|ΔP| ≤ 1.5 kPa</code>) using the tank valves.';
       startEqualizationChallenge();
-    } else {
+    } else if (phaseNum === 5) {
       headerTitle.textContent = 'DUAL TANK INTRODUCTION';
       drillTitle.textContent = 'PHASE 5 // DUAL TANK LINK';
       state.conduitLinked = true;
@@ -225,6 +282,14 @@
         '<strong>Tank A</strong> &amp; <strong>Tank B</strong> are linked by a <strong>Plasma Conduit</strong>. Pump or vent one tank and watch pressure transfer into the other!';
       state.targetPA = 135;
       state.targetPB = 95;
+    } else {
+      headerTitle.textContent = 'INDEPENDENT PRESSURE CONTROL';
+      drillTitle.textContent = 'PHASE 6 // INDEPENDENT TARGETS';
+      drillProgress.textContent = `CLEARED: ${state.indepClearedCount}`;
+      drillText.innerHTML =
+        'Set <strong>Tank A</strong> &amp; <strong>Tank B</strong> independently to match their separate target readings (<code>±1.5 kPa</code>). Hold <code>Shift</code> for fine tuning.';
+      generateIndependentTargets();
+      equalizePressures();
     }
   }
 
@@ -289,6 +354,8 @@
   tabPhase3.addEventListener('click', () => setPhase(3));
   tabPhase4.addEventListener('click', () => setPhase(4));
   tabPhase5.addEventListener('click', () => setPhase(5));
+  tabPhase6.addEventListener('click', () => setPhase(6));
+  document.getElementById('btn-new-targets').addEventListener('click', generateIndependentTargets);
   btnToggleLink.addEventListener('click', () => {
     state.conduitLinked = !state.conduitLinked;
     btnToggleLink.textContent = state.conduitLinked
@@ -571,6 +638,8 @@
         state.eqHoldTimer = 0;
       }
       updateEqualizationUI(absDp);
+    } else if (state.phase === 6) {
+      updateIndependentUI();
     }
   }
 
@@ -792,6 +861,29 @@
     ctx.fillStyle = accentColor;
     ctx.font = 'bold 13px Consolas, monospace';
     ctx.fillText(`${pressure.toFixed(1)} kPa`, x + w / 2, y + 40);
+
+    // Phase 6: Independent target pressure marker on tank sight glass
+    if (state.phase === 6) {
+      const targetVal = tankId === 'A' ? state.indepTargetA : state.indepTargetB;
+      const targetRatio = clamp((targetVal - MIN_P) / (MAX_P - MIN_P), 0.05, 0.98);
+      const targetY = sgY + sgH - sgH * targetRatio;
+      const isLocked = Math.abs(pressure - targetVal) <= 1.5;
+
+      ctx.save();
+      ctx.strokeStyle = isLocked ? '#10b981' : '#fbbf24';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([4, 3]);
+      ctx.beginPath();
+      ctx.moveTo(sgX - 8, targetY);
+      ctx.lineTo(sgX + sgW + 8, targetY);
+      ctx.stroke();
+      ctx.restore();
+
+      ctx.fillStyle = isLocked ? '#34d399' : '#fde68a';
+      ctx.font = 'bold 9.5px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(`TGT ${targetVal.toFixed(0)}`, x + w / 2, targetY - 4);
+    }
 
     // Record tank bounds for mouse-wheel interaction
     state.tankBounds.push({ id: tankId, x, y, w, h });
