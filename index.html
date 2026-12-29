@@ -15,10 +15,11 @@
           <button class="phase-tab" id="tab-phase-1" data-phase="1" role="tab" aria-selected="false">PHASE 01</button>
           <button class="phase-tab" id="tab-phase-2" data-phase="2" role="tab" aria-selected="false">PHASE 02</button>
           <button class="phase-tab" id="tab-phase-3" data-phase="3" role="tab" aria-selected="false">PHASE 03</button>
-          <button class="phase-tab active" id="tab-phase-4" data-phase="4" role="tab" aria-selected="true">PHASE 04</button>
+          <button class="phase-tab" id="tab-phase-4" data-phase="4" role="tab" aria-selected="false">PHASE 04</button>
+          <button class="phase-tab active" id="tab-phase-5" data-phase="5" role="tab" aria-selected="true">PHASE 05</button>
         </div>
         <div>
-          <h1 id="header-title">PRESSURE EQUALIZATION</h1>
+          <h1 id="header-title">DUAL TANK INTRODUCTION</h1>
           <p class="subtitle">SECTOR 4 // SUBSTATION RELAY TRENCH</p>
         </div>
       </div>
@@ -92,16 +93,23 @@
           </div>
         </div>
 
-        <!-- Training Objective / Phase 2 / Phase 3 / Phase 4 -->
+        <!-- Training Objective / Phase 2 / Phase 3 / Phase 4 / Phase 5 -->
         <div class="objective-box" id="objective-box">
           <div class="objective-header">
-            <span id="drill-title">PHASE 4 // PRESSURE EQUALIZATION</span>
-            <span id="drill-progress">CLEARED: 0</span>
+            <span id="drill-title">PHASE 5 // DUAL TANK LINK</span>
+            <span id="drill-progress">LINKED</span>
           </div>
           <p id="drill-text">
-            Balance both U-tube liquid columns to the <strong>0 cm</strong> baseline (<code>|ΔP| ≤ 1.5 kPa</code>) using the tank valves.
+            <strong>Tank A</strong> &amp; <strong>Tank B</strong> are linked by a <strong>Plasma Conduit</strong>. Pump or vent one tank and watch pressure transfer into the other!
           </p>
-          <div class="equalize-box" id="equalize-box">
+          <div class="dual-tank-box" id="dual-tank-box">
+            <div class="eq-status-row">
+              <span>CONDUIT FLOW</span>
+              <strong id="flow-dir-label">BALANCED (0.0 kPa/s)</strong>
+            </div>
+            <button class="hud-btn new-sample-btn" id="btn-toggle-link">CONDUIT VALVE: LINKED (OPEN)</button>
+          </div>
+          <div class="equalize-box hidden" id="equalize-box">
             <div class="eq-status-row">
               <span id="eq-status-label">IMBALANCED — ADJUST VALVES</span>
               <strong id="eq-hold-pct">0%</strong>

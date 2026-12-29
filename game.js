@@ -25,12 +25,16 @@
   const tabPhase2 = document.getElementById('tab-phase-2');
   const tabPhase3 = document.getElementById('tab-phase-3');
   const tabPhase4 = document.getElementById('tab-phase-4');
+  const tabPhase5 = document.getElementById('tab-phase-5');
   const controlsTelemetry = document.getElementById('controls-telemetry');
   const inputStatusText = document.getElementById('input-status-text');
   const equalizeBox = document.getElementById('equalize-box');
   const eqStatusLabel = document.getElementById('eq-status-label');
   const eqHoldPct = document.getElementById('eq-hold-pct');
   const barEqHold = document.getElementById('bar-eq-hold');
+  const dualTankBox = document.getElementById('dual-tank-box');
+  const flowDirLabel = document.getElementById('flow-dir-label');
+  const btnToggleLink = document.getElementById('btn-toggle-link');
   const instructionsPanel = document.getElementById('instructions-panel');
 
   const keyPills = {
@@ -58,13 +62,15 @@
 
   // Simulation state
   const state = {
-    phase: 4,
-    pA: 140,
-    pB: 92,
-    targetPA: 140,
-    targetPB: 92,
+    phase: 5,
+    pA: BASE_P,
+    pB: BASE_P,
+    targetPA: BASE_P,
+    targetPB: BASE_P,
+    conduitLinked: true,
+    crossFlowRate: 0,
     // Damped spring physics for manometer fluid displacement (cm)
-    dh: 48 * FLUID_FACTOR,
+    dh: 0,
     dhVel: 0,
     time: 0,
     drillStep: 1,
@@ -165,14 +171,17 @@
     tabPhase2.classList.toggle('active', phaseNum === 2);
     tabPhase3.classList.toggle('active', phaseNum === 3);
     tabPhase4.classList.toggle('active', phaseNum === 4);
+    tabPhase5.classList.toggle('active', phaseNum === 5);
     tabPhase1.setAttribute('aria-selected', String(phaseNum === 1));
     tabPhase2.setAttribute('aria-selected', String(phaseNum === 2));
     tabPhase3.setAttribute('aria-selected', String(phaseNum === 3));
     tabPhase4.setAttribute('aria-selected', String(phaseNum === 4));
+    tabPhase5.setAttribute('aria-selected', String(phaseNum === 5));
 
     identifyBox.classList.toggle('hidden', phaseNum !== 2);
     controlsTelemetry.classList.toggle('hidden', phaseNum !== 3);
     equalizeBox.classList.toggle('hidden', phaseNum !== 4);
+    dualTankBox.classList.toggle('hidden', phaseNum !== 5);
 
     if (phaseNum === 1) {
       headerTitle.textContent = 'BASIC MANOMETER TRAINING';
@@ -199,13 +208,23 @@
       drillText.innerHTML =
         'Operate the manometer valves using <strong>Keyboard</strong> or <strong>Mouse</strong> (click, hold, or scroll wheel over a tank).';
       setInputStatus('Ready — click/hold valves, scroll, or press keys.');
-    } else {
+    } else if (phaseNum === 4) {
       headerTitle.textContent = 'PRESSURE EQUALIZATION';
       drillTitle.textContent = 'PHASE 4 // PRESSURE EQUALIZATION';
       drillProgress.textContent = `CLEARED: ${state.eqClearedCount}`;
       drillText.innerHTML =
         'Balance both U-tube liquid columns to the <strong>0 cm</strong> baseline (<code>|ΔP| ≤ 1.5 kPa</code>) using the tank valves.';
       startEqualizationChallenge();
+    } else {
+      headerTitle.textContent = 'DUAL TANK INTRODUCTION';
+      drillTitle.textContent = 'PHASE 5 // DUAL TANK LINK';
+      state.conduitLinked = true;
+      btnToggleLink.textContent = 'CONDUIT VALVE: LINKED (OPEN)';
+      drillProgress.textContent = 'LINKED';
+      drillText.innerHTML =
+        '<strong>Tank A</strong> &amp; <strong>Tank B</strong> are linked by a <strong>Plasma Conduit</strong>. Pump or vent one tank and watch pressure transfer into the other!';
+      state.targetPA = 135;
+      state.targetPB = 95;
     }
   }
 
@@ -269,6 +288,14 @@
   tabPhase2.addEventListener('click', () => setPhase(2));
   tabPhase3.addEventListener('click', () => setPhase(3));
   tabPhase4.addEventListener('click', () => setPhase(4));
+  tabPhase5.addEventListener('click', () => setPhase(5));
+  btnToggleLink.addEventListener('click', () => {
+    state.conduitLinked = !state.conduitLinked;
+    btnToggleLink.textContent = state.conduitLinked
+      ? 'CONDUIT VALVE: LINKED (OPEN)'
+      : 'CONDUIT VALVE: ISOLATED (CLOSED)';
+    drillProgress.textContent = state.conduitLinked ? 'LINKED' : 'ISOLATED';
+  });
   document.getElementById('btn-next-challenge').addEventListener('click', startEqualizationChallenge);
   document.getElementById('btn-new-sample').addEventListener('click', generateUnequalSample);
   document.querySelectorAll('.id-btn').forEach((btn) => {
@@ -448,6 +475,34 @@
     if (bDir !== 0) {
       adjustPressure('B', Math.sign(bDir) * rampRate * dt);
       state.valveAngleB += Math.sign(bDir) * dt * 5;
+    }
+
+    // Phase 5: Coupled dual-tank pressure transfer via linking plasma conduit
+    if (state.phase === 5 && state.conduitLinked) {
+      const flowRate = (state.targetPA - state.targetPB) * 0.42; // kPa/s
+      state.crossFlowRate = flowRate;
+      state.targetPA = clamp(state.targetPA - flowRate * dt, MIN_P, MAX_P);
+      state.targetPB = clamp(state.targetPB + flowRate * dt, MIN_P, MAX_P);
+
+      if (flowDirLabel) {
+        const absFlow = Math.abs(flowRate);
+        if (absFlow < 0.3) {
+          flowDirLabel.textContent = 'BALANCED (0.0 kPa/s)';
+          flowDirLabel.style.color = '#10b981';
+        } else if (flowRate > 0) {
+          flowDirLabel.textContent = `A ➔ B (${absFlow.toFixed(1)} kPa/s)`;
+          flowDirLabel.style.color = '#22d3ee';
+        } else {
+          flowDirLabel.textContent = `B ➔ A (${absFlow.toFixed(1)} kPa/s)`;
+          flowDirLabel.style.color = '#f59e0b';
+        }
+      }
+    } else if (state.phase === 5 && !state.conduitLinked) {
+      state.crossFlowRate = 0;
+      if (flowDirLabel) {
+        flowDirLabel.textContent = 'ISOLATED (NO FLOW)';
+        flowDirLabel.style.color = '#7f97ad';
+      }
     }
 
     // Smooth tank pressure approach
@@ -1087,6 +1142,54 @@
     // Pressure lines linking Tank A -> Left Manometer Leg, Tank B -> Right Manometer Leg
     drawPipeConnection(tankAX + tankW, tankY + 34, cx - tubeSpan / 2, tubeTopY, cx - tubeSpan / 2, '#22d3ee');
     drawPipeConnection(tankBX, tankY + 34, cx + tubeSpan / 2, tubeTopY, cx + tubeSpan / 2, '#f59e0b');
+
+    // Phase 5: Cross-link plasma conduit connecting Tank A and Tank B
+    if (state.phase === 5) {
+      const linkY = floorY - 26;
+      const startX = tankAX + tankW;
+      const endX = tankBX;
+      const midX = (startX + endX) / 2;
+
+      // Highlighted cross-link conduit jacket
+      ctx.strokeStyle = state.conduitLinked ? '#22d3ee' : '#475569';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(startX, linkY - 12, endX - startX, 24);
+
+      // Directional flow chevrons when pressure is transferring
+      const flow = state.crossFlowRate;
+      if (state.conduitLinked && Math.abs(flow) >= 0.3) {
+        const dir = flow > 0 ? 1 : -1;
+        const chevronColor = dir > 0 ? '#22d3ee' : '#f59e0b';
+        ctx.fillStyle = chevronColor;
+        ctx.font = 'bold 14px Consolas, monospace';
+        ctx.textAlign = 'center';
+        const phaseShift = ((state.time * 90 * dir) % 40 + 40) % 40;
+        for (let x = startX + 20 + phaseShift; x < endX - 16; x += 40) {
+          ctx.fillText(dir > 0 ? '»' : '«', x, linkY + 4);
+        }
+      }
+
+      // Status pill on the cross-link
+      const linkLabel = !state.conduitLinked
+        ? 'CROSS-CONDUIT ISOLATED'
+        : Math.abs(flow) < 0.3
+          ? 'LINKED EQUILIBRIUM'
+          : flow > 0
+            ? 'TRANSFER: TANK A ➔ TANK B'
+            : 'TRANSFER: TANK B ➔ TANK A';
+      ctx.fillStyle = '#0c141d';
+      ctx.strokeStyle = state.conduitLinked ? '#22d3ee' : '#64748b';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.roundRect(midX - 96, linkY - 34, 192, 18, 4);
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = state.conduitLinked ? '#e0f7ff' : '#94a3b8';
+      ctx.font = 'bold 10px Consolas, monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText(linkLabel, midX, linkY - 22);
+    }
 
     // Draw U-Tube Manometer
     drawUTubeManometer(cx, tubeTopY, tubeHeight, tubeSpan, state.dh);
